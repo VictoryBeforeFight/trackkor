@@ -183,7 +183,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 <div class="app">
   <header class="top">
     <span class="logo">TRACK<b>.</b></span>
-    <span class="who"><span id="whoName">러너</span><span class="avatar" id="whoAv">러</span></span>
+    <button class="who" type="button" data-act="openWho"><span id="whoName">로그인</span><span class="avatar" id="whoAv"></span></button>
   </header>
   <main id="view"></main>
   <p class="foot" id="foot">TRACK MVP · 기록은 이 브라우저에 저장돼요<br>랭킹에 올린 기록만 서버에 보관돼요</p>
@@ -507,10 +507,20 @@ function route(){
   if(!VIEWS[h])h="home";
   document.getElementById("view").innerHTML=VIEWS[h]();
   renderTabs(h);
-  document.getElementById("whoName").textContent=S.name||"러너";
-  document.getElementById("whoAv").textContent=(S.name||"러")[0];
+  renderWho();
   window.scrollTo(0,0);
   if(h==="best" && S.bestMode==="rank") afterRank();
+}
+function renderWho(){
+  var nameEl=document.getElementById("whoName"), avEl=document.getElementById("whoAv");
+  if(!nameEl||!avEl)return;
+  if(A.token && A.nick){
+    nameEl.textContent=A.nick;
+    avEl.innerHTML=esc(A.nick[0]);
+  }else{
+    nameEl.textContent="로그인";
+    avEl.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>';
+  }
 }
 function renderTabs(cur){
   var items=[
@@ -856,6 +866,15 @@ function nickSheet(){
   '<button class="btn" type="submit" id="nBtn">저장</button></form>';
 }
 
+/* 우측 상단 프로필 버튼 — 로그인 전: 로그인 시트, 로그인 후: 내 프로필 */
+function profileSheet(){
+  return '<h2>'+esc(A.nick)+'님</h2>'+
+  '<p class="meta">여의도 고구마런 랭킹에 '+esc(A.nick)+'(으)로 참여 중이에요.</p>'+
+  '<button class="btn" type="button" data-act="goRank">내 랭킹 보기</button>'+
+  '<div style="height:10px"></div>'+
+  '<button class="btn ghost sm" type="button" data-act="signOut">로그아웃</button>';
+}
+
 /* 올릴 기록 고르기 — 랭킹 탭에서 바로 들어오는 입구 */
 function pickerSheet(){
   var lo=(cLo()/1000).toFixed(1), hi=(cHi()/1000).toFixed(1);
@@ -1006,6 +1025,13 @@ document.addEventListener("click",function(e){
   if(act==="whyNorm"){ openSheet(normSheet()); return }
   if(act==="openAuth"){ openSheet(authSheet()); return }
   if(act==="openNick"){ openSheet(nickSheet()); return }
+  if(act==="openWho"){
+    if(!A.token){ openSheet(authSheet()); return }
+    if(!A.nick){ openSheet(nickSheet()); return }
+    openSheet(profileSheet());
+    return;
+  }
+  if(act==="goRank"){ S.bestMode="rank"; save(); closeSheet(); location.hash="#best"; return }
   if(act==="openPicker"){ loadCourse().then(function(){openSheet(pickerSheet())}); return }
   if(act==="pickRun"){ openSheet(submitSheet(el.getAttribute("data-id"))); previewNorm(); return }
   if(act==="startSubmit"){ startSubmit(el.getAttribute("data-id")); return }
@@ -1098,6 +1124,7 @@ document.addEventListener("submit",function(e){
     ne.hidden=true;nb.disabled=true;nb.textContent="저장 중…";
     createProfile(document.getElementById("nNick").value.trim()).then(function(){
       var p=A.pending;
+      renderWho();
       if(p){delete A.pending;saveAuth();openSheet(submitSheet(p));previewNorm()}
       else{closeSheet();route()}
     }).catch(function(x){
@@ -1174,6 +1201,7 @@ function boot(){
       loadCourse().then(function(){
         if(A.token && !A.nick) return loadMe();
       }).then(function(){
+        renderWho();
         if(S.bestMode==="rank")afterRank();
         var pend=A.pending;
         if(pend && A.token && A.nick){
