@@ -486,6 +486,14 @@ function normalized(distance_m,duration_s){
   var od=(CO&&CO.official_distance_m)||8400;
   return Math.round(duration_s*od/distance_m);
 }
+var TIERS=[["all","전체"],["adv","고수 · 5'00\"/km 이하"],["mid","중급 · 5'00~6'00/km"],["beg","초보 · 6'00/km 이상"]];
+function paceTier(normalized_s){
+  var od=((CO&&CO.official_distance_m)||8400)/1000;
+  var ps=normalized_s/od;
+  if(ps<300)return "adv";
+  if(ps<360)return "mid";
+  return "beg";
+}
 function cLo(){return CO?CO.min_distance_m:7900}
 function cHi(){return CO?CO.max_distance_m:9000}
 function eligible(run){
@@ -679,7 +687,44 @@ function rankBody(){
   }
   var flash=A.flash?'<div class="tip bad">'+esc(A.flash)+'</div><div style="height:12px"></div>':"";
   if(A.flash){delete A.flash;saveAuth()}
-  return flash+'<div id="boardBox"><div class="empty">불러오는 중이에요…</div></div>';
+  return flash+calcCard()+'<div id="boardBox"><div class="empty">불러오는 중이에요…</div></div>';
+}
+
+/* 예상 랭킹 계산기 — 고구마런 기준, 로그인 없이도 써볼 수 있음 */
+function calcCard(){
+  return '<div class="card"><h3>예상 랭킹 계산기</h3>'+
+    '<p class="sub" style="margin:0 0 14px">이 기록이면 고구마런에서 몇 등쯤일지 미리 확인해요</p>'+
+    '<div class="field"><label for="cKm">거리 (km)</label>'+
+      '<input id="cKm" type="number" step="0.01" inputmode="decimal" placeholder="8.40"></div>'+
+    '<div class="field"><label for="cM">예상 완주 시간</label><div class="trio">'+
+      '<input id="cM" type="number" min="0" max="179" inputmode="numeric" placeholder="42" aria-label="분"><em>분</em>'+
+      '<input id="cS" type="number" min="0" max="59" inputmode="numeric" placeholder="00" aria-label="초"><em>초</em></div></div>'+
+    '<button class="btn sm" type="button" data-act="calcRank">예상 순위 확인하기</button>'+
+    '<div id="calcOut" style="margin-top:10px"></div>'+
+  '</div>';
+}
+function runCalc(){
+  var out=document.getElementById("calcOut");
+  if(!out)return;
+  var km=parseFloat((document.getElementById("cKm")||{}).value);
+  var sec=(+(document.getElementById("cM")||{}).value||0)*60+(+(document.getElementById("cS")||{}).value||0);
+  if(!(km>0)||!(sec>0)){out.innerHTML='<p class="err">거리랑 예상 시간을 넣어 주세요.</p>';return}
+  out.innerHTML='<div class="empty">계산 중…</div>';
+  (BOARD?Promise.resolve(BOARD):loadCourse().then(loadBoard)).then(function(rows){
+    rows=rows||[];
+    var dm=Math.round(km*1000);
+    var n=normalized(dm,sec);
+    var faster=rows.filter(function(r){return r.normalized_s<n}).length;
+    var rank=faster+1, total=rows.length+1;
+    var pct=Math.max(1,Math.round(rank/total*100));
+    var warn=(dm<cLo()||dm>cHi())
+      ? '<p class="hint">※ 고구마런 인정 범위('+(cLo()/1000).toFixed(1)+'~'+(cHi()/1000).toFixed(1)+'km) 밖이라 실제로는 못 올려요. 참고용 계산이에요.</p>'
+      : '';
+    out.innerHTML='<div class="pct"><b>상위 '+pct+'%</b>'+
+      '<span>지금 기록이면 '+total+'명 중 '+rank+'위 · 환산 '+fmtTime(n)+'</span></div>'+warn;
+  }).catch(function(){
+    out.innerHTML='<p class="err">랭킹 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>';
+  });
 }
 function afterRank(){
   if(!SB_ON)return;
@@ -713,21 +758,28 @@ function ctaBlock(){
 function paintBoard(){
   var box=document.getElementById("boardBox");
   if(!box)return;
-  var rows=BOARD||[];
+  var all=BOARD||[];
+  var tier=S.bestTier||"all";
+  var rows=tier==="all"?all:all.filter(function(r){return paceTier(r.normalized_s)===tier});
   var mine=A.nick?rows.filter(function(r){return r.nickname===A.nick})[0]:null;
   var myIdx=mine?rows.indexOf(mine):-1;
+
+  var tierSeg=all.length?'<div class="seg">'+TIERS.map(function(t){
+    return '<button type="button" data-act="bestTier" data-t="'+t[0]+'" aria-pressed="'+(tier===t[0])+'">'+t[1]+'</button>';
+  }).join("")+'</div>':"";
 
   var head="";
   if(mine){
     var pctTop=Math.max(1,Math.round((myIdx+1)/rows.length*100));
     head='<div class="pct"><b>상위 '+pctTop+'%</b>'+
-      '<span>전체 '+rows.length+'명 중 '+(myIdx+1)+'위 · 환산 '+fmtTime(mine.normalized_s)+'</span></div>';
+      '<span>'+(tier==="all"?"전체":TIERS.filter(function(t){return t[0]===tier})[0][1].split(" ·")[0])+' '+rows.length+'명 중 '+(myIdx+1)+'위 · 환산 '+fmtTime(mine.normalized_s)+'</span></div>';
   }
 
   var body;
   if(!rows.length){
-    body='<div class="empty"><b>아직 올라온 기록이 없어요</b>'+
-      '고구마런을 뛰고 첫 기록을 올려보세요.</div>';
+    body=tier==="all"
+      ? '<div class="empty"><b>아직 올라온 기록이 없어요</b>고구마런을 뛰고 첫 기록을 올려보세요.</div>'
+      : '<div class="empty"><b>이 등급엔 아직 기록이 없어요</b>다른 등급을 확인해 보세요.</div>';
   }else{
     body='<ul class="rank">'+rows.slice(0,50).map(function(r,i){
       var d=parseD(r.ran_at);
@@ -747,7 +799,7 @@ function paintBoard(){
     ? '<p class="foot"><button type="button" data-act="signOut" style="color:var(--faint);text-decoration:underline">로그아웃</button></p>'
     : '';
 
-  box.innerHTML=ctaBlock()+head+body+foot+out;
+  box.innerHTML=ctaBlock()+tierSeg+head+body+foot+out;
 }
 
 /* --- RACE --- */
@@ -1022,6 +1074,8 @@ document.addEventListener("click",function(e){
   }
   if(act==="bestTab"){ S.bestTab=el.getAttribute("data-c"); save(); route(); return }
   if(act==="bestMode"){ S.bestMode=el.getAttribute("data-m"); save(); route(); return }
+  if(act==="bestTier"){ S.bestTier=el.getAttribute("data-t"); save(); paintBoard(); return }
+  if(act==="calcRank"){ runCalc(); return }
   if(act==="whyNorm"){ openSheet(normSheet()); return }
   if(act==="openAuth"){ openSheet(authSheet()); return }
   if(act==="openNick"){ openSheet(nickSheet()); return }
