@@ -1,0 +1,1184 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>TRACK</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: single-column phone app shell, max 460px, fixed bottom tab bar, scrolling view area */
+:root{
+  --bg:#101216; --surface:#191C21; --surface-2:#21252B; --line:#2B3037;
+  --fg:#F1F3EE; --muted:#9298A0; --faint:#6B7179;
+  --brand:#C6FF00; --ink:#14161A; --warn:#FFB340; --good:#7BE38B;
+  --num:"Space Grotesk","Noto Sans KR",system-ui,sans-serif;
+  --kr:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--kr);line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+
+.app{max-width:460px;margin:0 auto;min-height:100%;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 108px}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);
+  display:flex;justify-content:space-between;align-items:center;padding-block:16px 12px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.logo{font-family:var(--num);font-weight:700;font-size:19px;letter-spacing:.06em}
+.logo b{color:var(--brand)}
+.who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--fg)}
+
+h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:13.5px;margin:0 0 16px}
+
+.card{background:var(--surface);border-radius:18px;padding:16px;margin-bottom:12px}
+.card h3{margin:0 0 12px;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.03em}
+
+/* banner */
+.banner{display:flex;gap:10px;align-items:center;justify-content:space-between;
+  background:var(--surface-2);border-left:3px solid var(--brand);border-radius:12px;
+  padding:11px 14px;margin-bottom:14px;font-size:13px;color:var(--muted)}
+.banner button{color:var(--brand);font-weight:700;font-size:13px;white-space:nowrap}
+
+/* week ring */
+.week{display:flex;align-items:center;gap:16px}
+.ring{width:86px;height:86px;flex:none;position:relative}
+.ring svg{width:86px;height:86px;transform:rotate(-90deg)}
+.ring .inner{position:absolute;inset:0;display:grid;place-items:center;text-align:center;line-height:1.15}
+.ring .inner b{display:block;font-family:var(--num);font-size:19px;font-weight:700}
+.ring .inner span{font-size:10px;color:var(--muted)}
+.bars{flex:1;display:flex;gap:6px;height:86px;align-items:flex-end;min-width:0}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.bar i{width:100%;min-height:3px;background:var(--surface-2);border-radius:4px 4px 2px 2px;transition:height .4s ease}
+.bar.on i{background:var(--brand)}
+.bar.today span{color:var(--brand)}
+.bar span{font-size:10px;color:var(--faint)}
+
+.goalrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.goalrow input{width:62px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;text-align:right;font-family:var(--num)}
+
+/* stat row */
+.stats{display:flex;justify-content:space-between;gap:8px}
+.stat{flex:1;min-width:0}
+.stat b{display:block;font-family:var(--num);font-size:19px;font-weight:700}
+.stat span{font-size:10.5px;color:var(--muted)}
+
+/* insight */
+.tip{background:var(--surface-2);border-left:3px solid var(--brand);border-radius:10px;padding:11px 13px;font-size:13.5px;margin-top:10px}
+.tip.flat{border-left-color:var(--line)}
+.tip.bad{border-left-color:var(--warn)}
+
+/* run list */
+.runs{display:flex;flex-direction:column;gap:8px}
+.run{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border-radius:14px;padding:12px 14px}
+.run:hover{background:var(--surface-2)}
+.run .d{flex:none;width:40px;text-align:center}
+.run .d b{display:block;font-family:var(--num);font-size:16px;font-weight:700;line-height:1.1}
+.run .d span{font-size:9.5px;color:var(--faint)}
+.run .m{flex:1;min-width:0}
+.run .m b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run .m span{font-size:11.5px;color:var(--muted)}
+.run .k{flex:none;text-align:right}
+.run .k b{display:block;font-family:var(--num);font-size:16px;font-weight:700}
+.run .k span{font-size:10.5px;color:var(--muted)}
+.pb{display:inline-block;background:var(--brand);color:var(--ink);font-size:9.5px;font-weight:900;padding:1px 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
+.up{display:inline-block;border:1px solid var(--line);color:var(--muted);font-size:9.5px;font-weight:700;padding:0 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
+
+.empty{text-align:center;color:var(--muted);font-size:13.5px;padding:34px 18px;border:1px dashed var(--line);border-radius:16px}
+.empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}
+
+/* buttons */
+.btn{display:block;width:100%;background:var(--brand);color:var(--ink);font-weight:900;font-size:15px;padding:14px;border-radius:14px;text-align:center}
+.btn.ghost{background:var(--surface-2);color:var(--fg);font-weight:700}
+.btn.sm{padding:10px;font-size:13.5px;border-radius:11px}
+.btn[disabled]{opacity:.5;cursor:default}
+.row2{display:flex;gap:8px}
+.row2>*{flex:1}
+
+/* form */
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.field input,.field select,.field textarea{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--brand);outline:none}
+.field textarea{resize:vertical;min-height:62px}
+.field .hint{font-size:11.5px;color:var(--faint);margin-top:5px}
+.trio{display:flex;gap:8px;align-items:center}
+.trio input{text-align:center;font-family:var(--num)}
+.trio em{font-style:normal;color:var(--faint);font-size:12px}
+.err{color:var(--warn);font-size:12.5px;margin:-4px 0 10px}
+.ok{color:var(--good);font-size:12.5px;margin:-4px 0 10px}
+
+/* segmented */
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none;padding:6px 13px;border-radius:99px;background:var(--surface-2);color:var(--muted);font-size:12.5px;font-weight:700}
+.seg button[aria-pressed="true"]{background:var(--brand);color:var(--ink)}
+
+/* rank */
+.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.rank li{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:11px;font-size:14px}
+.rank li:nth-child(odd){background:var(--surface-2)}
+.rank li b.n{font-family:var(--num);color:var(--brand);font-weight:700;min-width:18px}
+.rank li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank li .tm{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700}
+.rank li .dt{font-size:10.5px;color:var(--faint);margin-left:6px}
+.rank li.best{background:var(--brand);color:var(--ink)}
+.rank li.best b.n,.rank li.best .dt{color:var(--ink);opacity:.75}
+.rank li.me{box-shadow:inset 0 0 0 1.5px var(--brand)}
+
+.pct{text-align:center;padding:18px 12px;background:var(--surface);border-radius:16px;margin-bottom:12px}
+.pct b{display:block;font-family:var(--num);font-size:34px;font-weight:700;color:var(--brand);line-height:1.1}
+.pct span{font-size:12.5px;color:var(--muted)}
+
+.cta{margin-bottom:14px}
+.cta .note{font-size:11.5px;color:var(--faint);text-align:center;padding-top:7px;line-height:1.5}
+
+/* races */
+.race{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border-radius:14px;padding:13px 15px;margin-bottom:8px}
+.race .i{min-width:0}
+.race .i b{display:block;font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.race .i span{font-size:11.5px;color:var(--muted)}
+.dday{flex:none;font-family:var(--num);font-weight:700;font-size:13px;background:var(--brand);color:var(--ink);padding:4px 11px;border-radius:99px}
+.dday.past{background:var(--surface-2);color:var(--muted)}
+.xbtn{flex:none;color:var(--faint);font-size:17px;padding:2px 6px;line-height:1}
+.xbtn:hover{color:var(--warn)}
+
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:460px;background:var(--surface);border-radius:22px 22px 0 0;
+  padding:20px max(18px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px));
+  max-height:88vh;overflow-y:auto;animation:up .22s ease}
+@keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}
+.sheet h2{margin:0 0 4px;font-size:20px;font-weight:900;letter-spacing:-.02em}
+.sheet .meta{color:var(--muted);font-size:12.5px;margin:0 0 16px}
+.sheet-x{position:absolute;right:18px;top:16px;color:var(--muted);font-size:20px;line-height:1}
+.sheetwrap{position:relative}
+
+/* tab bar */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#0B0D10;border-top:1px solid var(--line);
+  display:flex;justify-content:space-around;
+  padding:9px max(10px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px))}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--faint);text-decoration:none;padding:2px 10px;flex:1}
+.tabs a[aria-current="page"]{color:var(--brand)}
+.tabs svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.foot{color:var(--faint);font-size:11.5px;text-align:center;padding:18px 4px 0;line-height:1.6}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="app">
+  <header class="top">
+    <span class="logo">TRACK<b>.</b></span>
+    <span class="who"><span id="whoName">러너</span><span class="avatar" id="whoAv">러</span></span>
+  </header>
+  <main id="view"></main>
+  <p class="foot" id="foot">TRACK MVP · 기록은 이 브라우저에 저장돼요<br>랭킹에 올린 기록만 서버에 보관돼요</p>
+</div>
+
+<nav class="tabs" id="tabs"></nav>
+<div id="modal"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   설정 — Supabase 프로젝트 값. 도메인까지만, 뒤에 경로 붙이지 않습니다.
+   ============================================================ */
+var SB_URL = "https://rjotjnmdlhsiqrvkzgkr.supabase.co";
+var SB_KEY = "sb_publishable_PQuAXVxsgcRk7hK6dsY2iQ_QFTY3Kc2";
+
+var COURSE_SLUG = "yeouido-goguma";
+var SOURCES = [
+  ["nrc","나이키 런 클럽"],["strava","스트라바"],["garmin","가민"],
+  ["apple","애플 워치"],["samsung","삼성 헬스"],["runday","런데이"],
+  ["other","다른 앱"],["manual","직접 측정"]
+];
+
+var KEY="track_mvp_v1";
+var AKEY="track_auth_v1";
+var DOW=["일","월","화","수","목","금","토"];
+var SB_ON = !!(SB_URL && SB_KEY);
+
+/* ---------- storage ---------- */
+function load(){
+  try{var r=localStorage.getItem(KEY);if(r)return JSON.parse(r);}catch(e){}
+  return null;
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+}
+/* 예시 기록은 넣지 않습니다.
+   샘플 "한강 8.04km"가 고구마런 인정 범위에 들어가서, 뛰지도 않은
+   기록이 랭킹에 올라갈 수 있었습니다. 빈 화면이 가짜 데이터보다 낫습니다. */
+function seed(){
+  return { seeded:false, name:"러너", goal:25, submitted:{}, runs:[], races:[] };
+}
+var S=load()||seed();
+if(!S.submitted)S.submitted={};
+/* 이전 버전에서 예시 기록만 들어 있던 브라우저를 비웁니다.
+   기록을 하나라도 직접 추가했으면 seeded가 false라 영향 없습니다. */
+if(S.seeded){ S=merge(seed(),{name:S.name,goal:S.goal}); save(); }
+
+/* ---------- auth state ---------- */
+function loadAuth(){
+  try{var r=localStorage.getItem(AKEY);if(r)return JSON.parse(r);}catch(e){}
+  return {};
+}
+function saveAuth(){
+  try{localStorage.setItem(AKEY,JSON.stringify(A));}catch(e){}
+}
+var A=loadAuth();
+var CO=null;      // 코스 레코드 (서버에서 로드)
+var BOARD=null;   // 랭킹 캐시
+
+/* ---------- util ---------- */
+function addD(dt,n){var x=new Date(dt);x.setDate(x.getDate()+n);return x}
+function iso(dt){return dt.getFullYear()+"-"+p2(dt.getMonth()+1)+"-"+p2(dt.getDate())}
+function p2(n){return(n<10?"0":"")+n}
+function parseD(s){var a=String(s).split("-");return new Date(+a[0],+a[1]-1,+a[2])}
+function todayISO(){return iso(new Date())}
+function fmtTime(sec){
+  sec=Math.round(sec);
+  var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
+  return h>0 ? h+":"+p2(m)+":"+p2(s) : m+":"+p2(s);
+}
+function paceSec(run){return run.km>0 ? run.sec/run.km : 0}
+function fmtPace(ps){
+  if(!ps||!isFinite(ps))return "-";
+  var m=Math.floor(ps/60),s=Math.round(ps%60);
+  if(s===60){m++;s=0}
+  return m+":"+p2(s);
+}
+function diffWord(sec){
+  var a=Math.abs(Math.round(sec));
+  if(a>=60)return Math.floor(a/60)+"분 "+(a%60?p2(a%60)+"초":"").trim();
+  return a+"초";
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function uid(){return "x"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function sorted(){return S.runs.slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0})}
+function weekStart(dt){ // Monday
+  var x=new Date(dt);x.setHours(0,0,0,0);
+  var w=(x.getDay()+6)%7; x.setDate(x.getDate()-w); return x;
+}
+function sumKm(list){return list.reduce(function(a,r){return a+r.km},0)}
+function avgPace(list){
+  var k=sumKm(list); if(!k)return 0;
+  return list.reduce(function(a,r){return a+r.sec},0)/k;
+}
+function inRange(r,from,to){var d=parseD(r.date);return d>=from&&d<=to}
+function merge(a,b){for(var k in b)if(b.hasOwnProperty(k))a[k]=b[k];return a}
+
+/* ============================================================
+   Supabase — raw fetch. supabase-js를 쓰지 않습니다.
+   ============================================================ */
+function sbUrl(p){return SB_URL.replace(/\/+$/,"")+p}
+function sbHead(useToken){
+  var h={apikey:SB_KEY,"Content-Type":"application/json"};
+  if(useToken && A.token) h.Authorization="Bearer "+A.token;
+  return h;
+}
+function sbErr(j){
+  var m=(j&&(j.message||j.error_description||j.msg))||"";
+  if(/records_image_hash_uniq/.test(m))   return "이미 올린 캡처예요.";
+  if(/records_local_run_uniq/.test(m))    return "이미 랭킹에 올린 기록이에요.";
+  if(/profiles_nickname_key/.test(m))     return "이미 쓰고 있는 닉네임이에요.";
+  if(/profiles_nickname_check/.test(m))   return "닉네임은 한글·영문·숫자 2~12자로 해주세요.";
+  if(/row-level security/i.test(m))       return "권한이 없어요. 다시 로그인해 주세요.";
+  return m || "잠시 후 다시 시도해 주세요.";
+}
+function sbJson(res){
+  if(res.ok) return res.status===204 ? null : res.json().catch(function(){return null});
+  return res.json().catch(function(){return null}).then(function(j){
+    throw new Error(sbErr(j));
+  });
+}
+function sbGet(path,useToken){
+  return fetch(sbUrl(path),{headers:sbHead(useToken)}).then(sbJson);
+}
+
+/* --- 토큰 --- */
+function jwtSub(t){
+  try{
+    var b=t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+    while(b.length%4)b+="=";
+    return JSON.parse(atob(b)).sub;
+  }catch(e){return null}
+}
+function setSession(j){
+  A.token=j.access_token;
+  if(j.refresh_token)A.refresh=j.refresh_token;
+  A.exp=Date.now()+((j.expires_in||3600)*1000);
+  A.uid=(j.user&&j.user.id)||jwtSub(j.access_token);
+  saveAuth();
+}
+function signOut(){ A={};saveAuth(); }
+function ensureToken(){
+  if(!A.token)return Promise.resolve(false);
+  if(A.exp && Date.now() < A.exp-60000)return Promise.resolve(true);
+  if(!A.refresh){signOut();return Promise.resolve(false)}
+  return fetch(sbUrl("/auth/v1/token?grant_type=refresh_token"),{
+    method:"POST",
+    headers:{apikey:SB_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify({refresh_token:A.refresh})
+  }).then(function(r){return r.ok?r.json():null}).then(function(j){
+    if(!j||!j.access_token){signOut();return false}
+    setSession(j);return true;
+  }).catch(function(){return false});
+}
+
+/* --- 매직링크 해시 처리 ---
+   매직링크는 #access_token=... 으로 돌아옵니다.
+   해시 라우터가 모르는 경로로 보고 홈으로 떨어뜨리면 토큰이
+   소비되지 않고 주소창에 남습니다. 라우팅 전에 가로챕니다. */
+function consumeHash(){
+  var h=location.hash||"";
+  if(h.indexOf("access_token=")<0){
+    if(h.indexOf("error=")>=0){
+      var eq=new URLSearchParams(h.replace(/^#/,""));
+      var msg=eq.get("error_description")||"로그인 링크가 만료됐어요.";
+      history.replaceState(null,"",location.pathname+location.search+"#best");
+      A.flash=msg;saveAuth();
+    }
+    return Promise.resolve();
+  }
+  var q=new URLSearchParams(h.replace(/^#/,""));
+  setSession({
+    access_token:q.get("access_token"),
+    refresh_token:q.get("refresh_token"),
+    expires_in:+q.get("expires_in")||3600
+  });
+  history.replaceState(null,"",location.pathname+location.search+"#best");
+  S.bestMode="rank";save();
+  return loadMe();
+}
+
+/* --- 프로필 / 코스 / 랭킹 --- */
+function loadMe(){
+  if(!A.uid)return Promise.resolve();
+  return sbGet("/rest/v1/profiles?select=nickname&id=eq."+A.uid,true)
+    .then(function(rows){
+      A.nick=(rows&&rows[0]&&rows[0].nickname)||null;
+      saveAuth();
+    }).catch(function(){});
+}
+function loadCourse(){
+  if(!SB_ON||CO)return Promise.resolve(CO);
+  return sbGet("/rest/v1/courses?select=*&slug=eq."+COURSE_SLUG)
+    .then(function(rows){CO=(rows&&rows[0])||null;return CO})
+    .catch(function(){return null});
+}
+function loadBoard(){
+  return sbGet("/rest/v1/course_rankings?select=id,nickname,normalized_s,distance_m,duration_s,ran_at"+
+               "&course_slug=eq."+COURSE_SLUG+"&order=normalized_s.asc&limit=200")
+    .then(function(rows){BOARD=rows||[];return BOARD});
+}
+function createProfile(nick){
+  return ensureToken().then(function(ok){
+    if(!ok)throw new Error("세션이 만료됐어요. 다시 로그인해 주세요.");
+    return fetch(sbUrl("/rest/v1/profiles"),{
+      method:"POST",
+      headers:merge(sbHead(true),{Prefer:"return=representation"}),
+      body:JSON.stringify({id:A.uid,nickname:nick})
+    }).then(sbJson);
+  }).then(function(rows){
+    A.nick=(rows&&rows[0]&&rows[0].nickname)||nick;saveAuth();
+    return A.nick;
+  });
+}
+function sendMagicLink(email){
+  var back=location.origin+location.pathname;
+  return fetch(sbUrl("/auth/v1/otp"),{
+    method:"POST",
+    headers:{apikey:SB_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify({email:email,create_user:true,
+      options:{email_redirect_to:back}, email_redirect_to:back})
+  }).then(sbJson);
+}
+
+/* --- 캡처 업로드 --- */
+function sha256Hex(buf){
+  return crypto.subtle.digest("SHA-256",buf).then(function(d){
+    return Array.prototype.map.call(new Uint8Array(d),function(b){
+      return ("0"+b.toString(16)).slice(-2)}).join("");
+  });
+}
+function compress(file){
+  return new Promise(function(res){
+    var img=new Image(), u=URL.createObjectURL(file);
+    img.onload=function(){
+      var m=1200,w=img.width,h=img.height;
+      if(Math.max(w,h)>m){var s=m/Math.max(w,h);w=Math.round(w*s);h=Math.round(h*s)}
+      var c=document.createElement("canvas");c.width=w;c.height=h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      URL.revokeObjectURL(u);
+      if(c.toBlob)c.toBlob(function(b){res(b||file)},"image/jpeg",0.72);
+      else res(file);
+    };
+    img.onerror=function(){URL.revokeObjectURL(u);res(file)};
+    img.src=u;
+  });
+}
+function uploadCapture(file){
+  var hash=null;
+  return file.arrayBuffer().then(sha256Hex).then(function(hx){
+    hash=hx;return compress(file);
+  }).then(function(blob){
+    var path=A.uid+"/"+hash+".jpg";
+    return fetch(sbUrl("/storage/v1/object/captures/"+path),{
+      method:"POST",
+      headers:{apikey:SB_KEY,Authorization:"Bearer "+A.token,
+               "Content-Type":"image/jpeg","x-upsert":"true"},
+      body:blob
+    }).then(function(r){
+      if(!r.ok && r.status!==409) throw new Error("캡처 업로드에 실패했어요. 캡처 없이 올려볼까요?");
+      return {path:"captures/"+path,hash:hash};
+    });
+  });
+}
+
+/* --- 제출 --- */
+function submitRecord(run,f){
+  return ensureToken().then(function(ok){
+    if(!ok)throw new Error("세션이 만료됐어요. 다시 로그인해 주세요.");
+    return f.file ? uploadCapture(f.file) : {path:null,hash:null};
+  }).then(function(img){
+    return fetch(sbUrl("/rest/v1/records"),{
+      method:"POST",
+      headers:merge(sbHead(true),{Prefer:"return=representation"}),
+      body:JSON.stringify({
+        user_id:A.uid,
+        course_id:CO.id,
+        distance_m:f.distance_m,
+        duration_s:f.duration_s,
+        course_distance_m:CO.official_distance_m, // 서버 트리거가 다시 덮어씀
+        ran_at:f.ran_at,
+        source:f.source,
+        local_run_id:run.id,
+        image_path:img.path,
+        image_hash:img.hash,
+        parsed_by:null,
+        was_edited:f.was_edited||false
+      })
+    }).then(sbJson);
+  }).then(function(rows){
+    S.submitted[run.id]=true;save();
+    return (rows&&rows[0])||null;
+  });
+}
+function normalized(distance_m,duration_s){
+  var od=(CO&&CO.official_distance_m)||8400;
+  return Math.round(duration_s*od/distance_m);
+}
+function cLo(){return CO?CO.min_distance_m:7900}
+function cHi(){return CO?CO.max_distance_m:9000}
+function eligible(run){
+  if(!CO)return false;
+  var m=Math.round(run.km*1000);
+  return m>=cLo() && m<=cHi();
+}
+function eligibleRuns(){
+  return sorted().filter(function(r){
+    var m=Math.round(r.km*1000);
+    return m>=cLo() && m<=cHi() && !S.submitted[r.id];
+  });
+}
+
+/* ---------- views ---------- */
+var VIEWS={home:renderHome,runs:renderRuns,best:renderBest,race:renderRace};
+function route(){
+  var h=(location.hash||"").replace("#","");
+  if(!VIEWS[h])h="home";
+  document.getElementById("view").innerHTML=VIEWS[h]();
+  renderTabs(h);
+  document.getElementById("whoName").textContent=S.name||"러너";
+  document.getElementById("whoAv").textContent=(S.name||"러")[0];
+  window.scrollTo(0,0);
+  if(h==="best" && S.bestMode==="rank") afterRank();
+}
+function renderTabs(cur){
+  var items=[
+    ["home","홈",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],
+    ["runs","기록",'<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
+    ["best","베스트",'<path d="M5 21V10M12 21V4M19 21V14"/>'],
+    ["race","대회",'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>']
+  ];
+  document.getElementById("tabs").innerHTML=items.map(function(i){
+    return '<a href="#'+i[0]+'"'+(cur===i[0]?' aria-current="page"':'')+'>'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true">'+i[2]+'</svg>'+i[1]+'</a>'}).join("");
+}
+function seedBanner(){
+  if(!S.seeded)return "";
+  return '<div class="banner"><span>예시 기록으로 보고 있어요.</span>'+
+    '<button type="button" data-act="clearSeed">비우고 시작</button></div>';
+}
+
+/* --- HOME --- */
+function renderHome(){
+  var now=new Date(), ws=weekStart(now), we=addD(ws,6);
+  var wk=S.runs.filter(function(r){return inRange(r,ws,we)});
+  var km=sumKm(wk), goal=S.goal||25, pct=Math.min(1,goal?km/goal:0);
+  var C=2*Math.PI*33;
+  var days=[0,1,2,3,4,5,6].map(function(i){
+    var d=addD(ws,i), k=sumKm(S.runs.filter(function(r){return r.date===iso(d)}));
+    return {label:DOW[d.getDay()],km:k,today:iso(d)===todayISO()};
+  });
+  var maxd=Math.max.apply(null,days.map(function(d){return d.km}).concat([1]));
+
+  var hour=now.getHours();
+  var hello=hour<11?"좋은 아침이에요":hour<18?"오늘도 달려볼까요":"좋은 저녁이에요";
+  var left=goal-km;
+
+  var list=sorted().slice(0,4);
+  return seedBanner()+
+  '<h1 class="view">'+hello+', '+esc(S.name||"러너")+'님</h1>'+
+  '<p class="sub">'+(left>0
+      ? '이번 주 목표까지 <b class="num">'+left.toFixed(1)+'km</b> 남았어요'
+      : '이번 주 목표를 <b class="num">'+Math.abs(left).toFixed(1)+'km</b> 넘겼어요')+'</p>'+
+
+  '<div class="card"><h3>이번 주 러닝</h3><div class="week">'+
+    '<div class="ring"><svg viewBox="0 0 86 86" aria-hidden="true">'+
+      '<circle cx="43" cy="43" r="33" fill="none" stroke="var(--surface-2)" stroke-width="9"/>'+
+      '<circle cx="43" cy="43" r="33" fill="none" stroke="var(--brand)" stroke-width="9" stroke-linecap="round" stroke-dasharray="'+(C*pct).toFixed(1)+' '+C.toFixed(1)+'"/>'+
+    '</svg><div class="inner"><div><b>'+km.toFixed(1)+'</b><span>/ '+goal+'km</span></div></div></div>'+
+    '<div class="bars">'+days.map(function(d){
+      return '<div class="bar'+(d.km>0?' on':'')+(d.today?' today':'')+'">'+
+        '<i style="height:'+(d.km>0?Math.max(6,d.km/maxd*100):3)+'%"></i><span>'+d.label+'</span></div>'
+    }).join("")+'</div></div>'+
+    '<div class="goalrow"><label for="goalInput">주간 목표</label>'+
+      '<span><input id="goalInput" type="number" min="1" max="300" step="1" value="'+goal+'"> km</span></div>'+
+  '</div>'+
+
+  monthCard()+
+  '<a class="btn" href="#runs" data-act="openAdd">기록 추가하기</a>'+
+  '<div style="height:16px"></div>'+
+  '<h3 style="font-size:12px;color:var(--muted);margin:0 0 10px">최근 기록</h3>'+
+  (list.length?'<div class="runs">'+list.map(runRow).join("")+'</div>'
+    :'<div class="empty"><b>아직 기록이 없어요</b>달린 거리와 시간을 넣으면 페이스를 계산해 드려요.</div>');
+}
+function monthCard(){
+  var now=new Date();
+  var mS=new Date(now.getFullYear(),now.getMonth(),1), mE=now;
+  var pS=new Date(now.getFullYear(),now.getMonth()-1,1);
+  var pE=new Date(now.getFullYear(),now.getMonth()-1,now.getDate(),23,59,59);
+  var cur=S.runs.filter(function(r){return inRange(r,mS,mE)});
+  var prev=S.runs.filter(function(r){return inRange(r,pS,pE)});
+  if(!cur.length)return "";
+  var cp=avgPace(cur), pp=avgPace(prev);
+  var tip;
+  if(pp&&cp){
+    var d=pp-cp;
+    tip = Math.abs(d)<3
+      ? '지난달과 페이스가 비슷해요. 꾸준히 유지하고 있어요.'
+      : d>0 ? '지난달보다 평균 페이스가 <b class="num">'+diffWord(d)+'</b> 빨라졌어요.'
+            : '지난달보다 평균 페이스가 <b class="num">'+diffWord(d)+'</b> 느려요. 회복 주간일 수도 있어요.';
+  } else {
+    tip='이번 달 '+cur.length+'번 달렸어요. 다음 달이 되면 지난달과 비교해 드릴게요.';
+  }
+  return '<div class="card"><h3>'+(now.getMonth()+1)+'월 요약</h3><div class="stats">'+
+    '<div class="stat"><b>'+sumKm(cur).toFixed(1)+'</b><span>총 거리 km</span></div>'+
+    '<div class="stat"><b>'+cur.length+'</b><span>러닝 횟수</span></div>'+
+    '<div class="stat"><b>'+fmtPace(cp)+'</b><span>평균 페이스</span></div>'+
+    '<div class="stat"><b>'+fmtTime(cur.reduce(function(a,r){return a+r.sec},0))+'</b><span>총 시간</span></div>'+
+  '</div><div class="tip'+(pp?'':' flat')+'">'+tip+'</div></div>';
+}
+function runRow(r){
+  var d=parseD(r.date);
+  var badge=(isPB(r)?'<span class="pb">BEST</span>':'')+
+            (S.submitted[r.id]?'<span class="up">랭킹</span>':'');
+  return '<button class="run" type="button" data-act="detail" data-id="'+r.id+'">'+
+    '<span class="d"><b>'+(d.getMonth()+1)+'.'+d.getDate()+'</b><span>'+DOW[d.getDay()]+'</span></span>'+
+    '<span class="m"><b>'+esc(r.course||"러닝")+badge+'</b>'+
+      '<span>'+fmtTime(r.sec)+' · '+fmtPace(paceSec(r))+'/km</span></span>'+
+    '<span class="k"><b>'+r.km.toFixed(2)+'</b><span>km</span></span></button>';
+}
+function isPB(r){
+  if(!r.course)return false;
+  var same=S.runs.filter(function(x){return x.course===r.course&&Math.abs(x.km-r.km)<=0.3});
+  if(same.length<2)return false;
+  return same.every(function(x){return paceSec(r)<=paceSec(x)});
+}
+
+/* --- RUNS --- */
+function renderRuns(){
+  var all=sorted();
+  return seedBanner()+
+  '<h1 class="view">기록</h1><p class="sub">총 '+all.length+'개 · '+sumKm(all).toFixed(1)+'km</p>'+
+  '<div class="row2" style="margin-bottom:14px">'+
+    '<button class="btn sm" type="button" data-act="openAdd">기록 추가</button>'+
+    '<button class="btn sm ghost" type="button" data-act="openData">내보내기·불러오기</button>'+
+  '</div>'+
+  (all.length?'<div class="runs">'+all.map(runRow).join("")+'</div>'
+    :'<div class="empty"><b>기록이 비어 있어요</b>날짜, 코스, 거리, 시간만 넣으면 돼요.</div>');
+}
+
+/* --- BEST (내 기록 / 코스 랭킹) --- */
+function renderBest(){
+  var mode=S.bestMode==="rank"?"rank":"mine";
+  return seedBanner()+
+  '<h1 class="view">베스트</h1>'+
+  '<p class="sub">'+(mode==="mine"?"코스별 내 최고 기록 · 페이스 빠른 순"
+                                  :"여의도 고구마런 · 8.4km 환산 기록 순")+'</p>'+
+  '<div class="seg">'+
+    '<button type="button" data-act="bestMode" data-m="mine" aria-pressed="'+(mode==="mine")+'">내 기록</button>'+
+    '<button type="button" data-act="bestMode" data-m="rank" aria-pressed="'+(mode==="rank")+'">코스 랭킹</button>'+
+  '</div>'+
+  (mode==="mine"?mineBody():rankBody());
+}
+function mineBody(){
+  var courses={};
+  S.runs.forEach(function(r){var c=r.course||"기타";(courses[c]=courses[c]||[]).push(r)});
+  var names=Object.keys(courses).sort(function(a,b){return courses[b].length-courses[a].length});
+  if(!names.length)return '<div class="empty"><b>비교할 기록이 없어요</b>'+
+    '같은 코스를 두 번 이상 달리면 기록이 줄었는지 보여드려요.</div>';
+  var cur=S.bestTab&&courses[S.bestTab]?S.bestTab:names[0];
+  var list=courses[cur].slice().sort(function(a,b){return paceSec(a)-paceSec(b)});
+  var best=list[0], worst=list[list.length-1];
+  return '<div class="seg">'+names.map(function(n){
+    return '<button type="button" data-act="bestTab" data-c="'+esc(n)+'" aria-pressed="'+(n===cur)+'">'+esc(n)+'</button>'
+  }).join("")+'</div>'+
+  '<ul class="rank">'+list.map(function(r,i){
+    var d=parseD(r.date);
+    return '<li'+(i===0?' class="best"':'')+'><b class="n">'+(i+1)+'</b>'+
+      '<span class="nm">'+r.km.toFixed(2)+'km<span class="dt">'+(d.getMonth()+1)+'.'+d.getDate()+'</span></span>'+
+      '<span class="tm">'+fmtPace(paceSec(r))+'/km</span></li>'
+  }).join("")+'</ul>'+
+  (list.length>1?'<div class="tip">가장 빠른 날과 가장 느린 날의 페이스 차이는 <b class="num">'+
+    diffWord(paceSec(worst)-paceSec(best))+'</b>예요.</div>':'');
+}
+function rankBody(){
+  if(!SB_ON){
+    return '<div class="empty"><b>랭킹은 준비 중이에요</b>'+
+      '곧 여의도 고구마런부터 열어요. 그때까지는 내 기록끼리만 비교해요.</div>';
+  }
+  var flash=A.flash?'<div class="tip bad">'+esc(A.flash)+'</div><div style="height:12px"></div>':"";
+  if(A.flash){delete A.flash;saveAuth()}
+  return flash+'<div id="boardBox"><div class="empty">불러오는 중이에요…</div></div>';
+}
+function afterRank(){
+  if(!SB_ON)return;
+  if(!document.getElementById("boardBox"))return;
+  loadCourse().then(loadBoard).then(paintBoard).catch(function(e){
+    var b=document.getElementById("boardBox");
+    if(b)b.innerHTML=ctaBlock()+
+      '<div class="empty"><b>랭킹을 불러오지 못했어요</b>'+esc(e.message)+'</div>';
+  });
+}
+
+/* 다음에 할 행동을 보드 "위"에 둡니다.
+   맨 아래에 있으면 아무도 못 찾습니다. */
+function ctaBlock(){
+  var body, note="";
+  if(!A.token){
+    body='<button class="btn" type="button" data-act="openAuth">로그인하고 내 기록 올리기</button>';
+    note='메일로 링크만 받으면 돼요. 비밀번호는 없어요.';
+  }else if(!A.nick){
+    body='<button class="btn" type="button" data-act="openNick">닉네임 정하고 시작하기</button>';
+    note='랭킹 보드에 보일 이름이에요.';
+  }else{
+    var n=eligibleRuns().length;
+    body='<button class="btn" type="button" data-act="openPicker">내 기록 올리기</button>';
+    note=n ? esc(A.nick)+'(으)로 참여 중 · 올릴 수 있는 기록 '+n+'개'
+           : esc(A.nick)+'(으)로 참여 중';
+  }
+  return '<div class="cta">'+body+'<p class="note">'+note+'</p></div>';
+}
+
+function paintBoard(){
+  var box=document.getElementById("boardBox");
+  if(!box)return;
+  var rows=BOARD||[];
+  var mine=A.nick?rows.filter(function(r){return r.nickname===A.nick})[0]:null;
+  var myIdx=mine?rows.indexOf(mine):-1;
+
+  var head="";
+  if(mine){
+    var pctTop=Math.max(1,Math.round((myIdx+1)/rows.length*100));
+    head='<div class="pct"><b>상위 '+pctTop+'%</b>'+
+      '<span>전체 '+rows.length+'명 중 '+(myIdx+1)+'위 · 환산 '+fmtTime(mine.normalized_s)+'</span></div>';
+  }
+
+  var body;
+  if(!rows.length){
+    body='<div class="empty"><b>아직 올라온 기록이 없어요</b>'+
+      '고구마런을 뛰고 첫 기록을 올려보세요.</div>';
+  }else{
+    body='<ul class="rank">'+rows.slice(0,50).map(function(r,i){
+      var d=parseD(r.ran_at);
+      var cls=[]; if(i===0)cls.push("best"); if(mine&&r.id===mine.id)cls.push("me");
+      return '<li'+(cls.length?' class="'+cls.join(" ")+'"':'')+'><b class="n">'+(i+1)+'</b>'+
+        '<span class="nm">'+esc(r.nickname)+
+          '<span class="dt">'+(d.getMonth()+1)+'.'+d.getDate()+' · 실측 '+
+          (r.distance_m/1000).toFixed(2)+'km '+fmtTime(r.duration_s)+'</span></span>'+
+        '<span class="tm">'+fmtTime(r.normalized_s)+'</span></li>';
+    }).join("")+'</ul>';
+  }
+
+  var foot='<div class="tip flat">실제로 뛴 거리가 조금씩 달라서, 8.4km 기준으로 환산한 기록으로 줄을 세워요. '+
+    '<button type="button" data-act="whyNorm" style="color:var(--brand);font-weight:700">왜 환산하나요?</button></div>';
+
+  var out=A.token&&A.nick
+    ? '<p class="foot"><button type="button" data-act="signOut" style="color:var(--faint);text-decoration:underline">로그아웃</button></p>'
+    : '';
+
+  box.innerHTML=ctaBlock()+head+body+foot+out;
+}
+
+/* --- RACE --- */
+function renderRace(){
+  var today=new Date();today.setHours(0,0,0,0);
+  var list=S.races.slice().sort(function(a,b){return a.date<b.date?-1:1});
+  return seedBanner()+
+  '<h1 class="view">대회</h1><p class="sub">신청했거나 준비 중인 대회</p>'+
+  '<button class="btn sm" type="button" data-act="openRace" style="margin-bottom:14px">대회 추가</button>'+
+  (list.length?list.map(function(r){
+    var d=parseD(r.date), dd=Math.round((d-today)/86400000);
+    return '<div class="race"><span class="i"><b>'+esc(r.name)+'</b>'+
+      '<span>'+(r.place?esc(r.place)+' · ':'')+esc(r.dist||"")+' · '+r.date+'</span></span>'+
+      '<span class="dday'+(dd<0?' past':'')+'">'+(dd>0?"D-"+dd:dd===0?"D-DAY":"종료")+'</span>'+
+      '<button class="xbtn" type="button" data-act="delRace" data-id="'+r.id+'" aria-label="삭제">&times;</button></div>'
+  }).join(""):'<div class="empty"><b>등록된 대회가 없어요</b>목표 대회를 넣으면 남은 날짜를 세어드려요.</div>');
+}
+
+/* ---------- modals ---------- */
+function openSheet(html){
+  document.getElementById("modal").innerHTML=
+    '<div class="scrim" data-act="closeSheet"><div class="sheetwrap"><div class="sheet" role="dialog" aria-modal="true">'+
+    '<button class="sheet-x" type="button" data-act="closeSheet" aria-label="닫기">&times;</button>'+html+'</div></div></div>';
+}
+function closeSheet(){document.getElementById("modal").innerHTML=""}
+
+function addForm(r){
+  r=r||{};
+  var h=Math.floor((r.sec||0)/3600),m=Math.floor(((r.sec||0)%3600)/60),s=(r.sec||0)%60;
+  var cs={};S.runs.forEach(function(x){if(x.course)cs[x.course]=1});
+  return '<h2>'+(r.id?"기록 수정":"기록 추가")+'</h2>'+
+  '<p class="meta">거리와 시간만 넣으면 페이스는 자동으로 계산해요.</p>'+
+  (r.id&&S.submitted[r.id]?'<div class="tip bad">랭킹에 올린 기록이에요. 여기서 고쳐도 랭킹 기록은 바뀌지 않아요.</div><div style="height:12px"></div>':'')+
+  '<form id="runForm">'+
+  '<input type="hidden" id="fId" value="'+esc(r.id||"")+'">'+
+  '<div class="field"><label for="fDate">날짜</label><input id="fDate" type="date" value="'+(r.date||todayISO())+'" required></div>'+
+  '<div class="field"><label for="fCourse">코스</label><input id="fCourse" list="courseList" placeholder="예: 탄천, 한강" value="'+esc(r.course||"")+'">'+
+    '<datalist id="courseList">'+Object.keys(cs).map(function(c){return '<option value="'+esc(c)+'">'}).join("")+
+    '<option value="한강"><option value="탄천"><option value="올림픽공원"><option value="여의도 고구마런"><option value="트레드밀"></datalist></div>'+
+  '<div class="field"><label for="fKm">거리 (km)</label><input id="fKm" type="number" step="0.01" min="0.1" max="300" inputmode="decimal" value="'+(r.km||"")+'" required></div>'+
+  '<div class="field"><label for="fH">시간</label><div class="trio">'+
+    '<input id="fH" type="number" min="0" max="23" inputmode="numeric" value="'+h+'" aria-label="시"><em>시</em>'+
+    '<input id="fM" type="number" min="0" max="59" inputmode="numeric" value="'+m+'" aria-label="분"><em>분</em>'+
+    '<input id="fS" type="number" min="0" max="59" inputmode="numeric" value="'+s+'" aria-label="초"><em>초</em></div></div>'+
+  '<div class="field"><label for="fHr">평균 심박 (선택)</label><input id="fHr" type="number" min="60" max="230" inputmode="numeric" value="'+(r.hr||"")+'"></div>'+
+  '<div class="field"><label for="fNote">메모 (선택)</label><textarea id="fNote">'+esc(r.note||"")+'</textarea></div>'+
+  '<p class="err" id="fErr" hidden></p>'+
+  '<button class="btn" type="submit">저장</button>'+
+  (r.id?'<div style="height:8px"></div><button class="btn ghost sm" type="button" data-act="delRun" data-id="'+r.id+'">이 기록 삭제</button>':'')+
+  '</form>';
+}
+function detailSheet(id){
+  var r=S.runs.filter(function(x){return x.id===id})[0];
+  if(!r)return closeSheet();
+  var d=parseD(r.date);
+  var same=S.runs.filter(function(x){return x.id!==r.id&&x.course===r.course&&x.date<r.date})
+    .sort(function(a,b){return a.date<b.date?1:-1})[0];
+  var tips=[];
+  if(same){
+    var diff=paceSec(same)-paceSec(r);
+    tips.push(Math.abs(diff)<3
+      ? '같은 코스 직전 러닝과 페이스가 거의 같아요.'
+      : '같은 코스 직전보다 <b class="num">'+diffWord(diff)+'</b> '+(diff>0?"빨라요":"느려요")+'.');
+  }
+  var thirty=S.runs.filter(function(x){return inRange(x,addD(new Date(),-30),new Date())});
+  var ap=avgPace(thirty);
+  if(ap&&thirty.length>1){
+    var g=ap-paceSec(r);
+    tips.push('최근 30일 평균 페이스('+fmtPace(ap)+'/km)보다 <b class="num">'+diffWord(g)+'</b> '+(g>0?"빨랐어요":"느렸어요")+'.');
+  }
+  if(r.hr)tips.push('평균 심박 '+r.hr+'bpm으로 달렸어요.');
+  if(!tips.length)tips.push('같은 코스를 한 번 더 달리면 기록이 줄었는지 비교해 드릴게요.');
+
+  var rank="";
+  if(S.submitted[r.id]){
+    rank='<div class="tip flat">이 기록은 고구마런 랭킹에 올렸어요.</div>';
+  }else if(SB_ON && eligible(r)){
+    rank='<div style="height:16px"></div>'+
+      '<button class="btn" type="button" data-act="startSubmit" data-id="'+r.id+'">고구마런 랭킹에 올리기</button>';
+  }
+
+  return '<h2>'+esc(r.course||"러닝")+'</h2>'+
+  '<p class="meta">'+r.date+' ('+DOW[d.getDay()]+')</p>'+
+  '<div class="card"><div class="stats">'+
+    '<div class="stat"><b>'+r.km.toFixed(2)+'</b><span>거리 km</span></div>'+
+    '<div class="stat"><b>'+fmtTime(r.sec)+'</b><span>시간</span></div>'+
+    '<div class="stat"><b>'+fmtPace(paceSec(r))+'</b><span>페이스 /km</span></div>'+
+    (r.hr?'<div class="stat"><b>'+r.hr+'</b><span>심박 bpm</span></div>':'')+
+  '</div></div>'+
+  tips.map(function(t){return '<div class="tip">'+t+'</div>'}).join("")+
+  (r.note?'<div class="tip flat">'+esc(r.note)+'</div>':'')+
+  rank+
+  '<div style="height:16px"></div>'+
+  '<button class="btn ghost sm" type="button" data-act="editRun" data-id="'+r.id+'">수정하기</button>';
+}
+
+/* --- 랭킹 관련 시트 --- */
+function authSheet(){
+  return '<h2>로그인</h2>'+
+  '<p class="meta">메일로 받은 링크를 누르면 바로 들어와요. 비밀번호는 없어요.</p>'+
+  '<form id="authForm">'+
+  '<div class="field"><label for="aEmail">이메일</label>'+
+    '<input id="aEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com">'+
+    '<p class="hint">사전예약 때 쓴 메일을 넣으면 혜택이 그대로 이어져요.</p></div>'+
+  '<p class="err" id="aErr" hidden></p><p class="ok" id="aOk" hidden></p>'+
+  '<button class="btn" type="submit" id="aBtn">로그인 링크 받기</button></form>';
+}
+function nickSheet(){
+  return '<h2>닉네임 정하기</h2>'+
+  '<p class="meta">랭킹 보드에 이 이름으로 보여요. 나중에 바꿀 수 있어요.</p>'+
+  '<form id="nickForm">'+
+  '<div class="field"><label for="nNick">닉네임</label>'+
+    '<input id="nNick" required maxlength="12" placeholder="예: 여의도불꽃" value="'+esc(S.name&&S.name!=="러너"?S.name:"")+'">'+
+    '<p class="hint">한글·영문·숫자 2~12자 · 랭킹에 공개됩니다</p></div>'+
+  '<p class="err" id="nErr" hidden></p>'+
+  '<button class="btn" type="submit" id="nBtn">저장</button></form>';
+}
+
+/* 올릴 기록 고르기 — 랭킹 탭에서 바로 들어오는 입구 */
+function pickerSheet(){
+  var lo=(cLo()/1000).toFixed(1), hi=(cHi()/1000).toFixed(1);
+  var list=eligibleRuns();
+  if(!list.length){
+    return '<h2>올릴 기록 고르기</h2>'+
+      '<p class="meta">여의도 고구마런은 '+lo+'~'+hi+'km 기록만 올릴 수 있어요.</p>'+
+      '<div class="empty"><b>올릴 수 있는 기록이 없어요</b>'+
+        '한 바퀴(8.4km쯤) 뛴 기록을 먼저 추가해 주세요. 이미 올린 기록은 여기 안 보여요.</div>'+
+      '<div style="height:14px"></div>'+
+      '<button class="btn" type="button" data-act="openAdd">기록 추가하기</button>';
+  }
+  return '<h2>올릴 기록 고르기</h2>'+
+  '<p class="meta">'+lo+'~'+hi+'km 기록만 보여요 · 환산 기록으로 줄을 세워요</p>'+
+  '<div class="runs">'+list.map(function(r){
+    var d=parseD(r.date);
+    return '<button class="run" type="button" data-act="pickRun" data-id="'+r.id+'">'+
+      '<span class="d"><b>'+(d.getMonth()+1)+'.'+d.getDate()+'</b><span>'+DOW[d.getDay()]+'</span></span>'+
+      '<span class="m"><b>'+esc(r.course||"러닝")+'</b>'+
+        '<span>'+fmtTime(r.sec)+' · 환산 '+fmtTime(normalized(Math.round(r.km*1000),r.sec))+'</span></span>'+
+      '<span class="k"><b>'+r.km.toFixed(2)+'</b><span>km</span></span></button>';
+  }).join("")+'</div>';
+}
+
+function submitSheet(id){
+  var r=S.runs.filter(function(x){return x.id===id})[0];
+  if(!r)return closeSheet();
+  var m=Math.floor(r.sec/60), s=r.sec%60;
+  return '<h2>고구마런 랭킹에 올리기</h2>'+
+  '<p class="meta">'+esc(CO?CO.name:"여의도 고구마런")+' · 공식 '+
+    ((CO?CO.official_distance_m:8400)/1000).toFixed(1)+'km · '+esc(CO&&CO.start_point||"")+'</p>'+
+  '<form id="subForm">'+
+  '<input type="hidden" id="sId" value="'+esc(r.id)+'">'+
+  '<div class="field"><label for="sKm">실제로 뛴 거리 (km)</label>'+
+    '<input id="sKm" type="number" step="0.01" inputmode="decimal" value="'+r.km.toFixed(2)+'" required>'+
+    '<p class="hint">'+(cLo()/1000).toFixed(1)+'~'+(cHi()/1000).toFixed(1)+'km까지 올릴 수 있어요</p></div>'+
+  '<div class="field"><label for="sM">완주 시간</label><div class="trio">'+
+    '<input id="sM" type="number" min="0" max="179" inputmode="numeric" value="'+m+'" aria-label="분"><em>분</em>'+
+    '<input id="sS" type="number" min="0" max="59" inputmode="numeric" value="'+s+'" aria-label="초"><em>초</em></div></div>'+
+  '<div class="field"><label for="sDate">뛴 날짜</label><input id="sDate" type="date" value="'+r.date+'" required></div>'+
+  '<div class="field"><label for="sSrc">기록을 어디서 재셨어요?</label><select id="sSrc">'+
+    SOURCES.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>'}).join("")+
+    '</select></div>'+
+  '<div class="field"><label for="sImg">워치·앱 화면 캡처 (선택)</label>'+
+    '<input id="sImg" type="file" accept="image/*">'+
+    '<p class="hint">같은 캡처는 한 번만 올릴 수 있어요. 공개되지 않고 확인용으로만 보관해요.</p></div>'+
+  '<div class="tip flat" id="sPrev">8.4km 환산 기록이 여기 표시돼요.</div>'+
+  '<div style="height:14px"></div>'+
+  '<p class="err" id="sErr" hidden></p>'+
+  '<button class="btn" type="submit" id="sBtn">올리기</button></form>';
+}
+function normSheet(){
+  return '<h2>왜 환산하나요?</h2>'+
+  '<p class="meta">공정하게 줄을 세우기 위한 보정이에요.</p>'+
+  '<div class="tip">같은 둘레길을 돌아도 GPS에 찍히는 거리는 8.1km에서 8.9km까지 흩어져요. '+
+    '출발 지점이 몇십 미터 다르고, 안쪽·바깥쪽 라인을 타고, 신호에 걸려 기록이 끊기기 때문이에요.</div>'+
+  '<div class="tip">실측 시간을 그대로 줄 세우면 짧게 돈 사람이 자동으로 유리해져요. '+
+    '그래서 모든 기록을 8.4km 기준으로 환산해서 비교해요.</div>'+
+  '<div class="tip flat"><b class="num">환산 기록 = 실제 시간 × 8.4 ÷ 실제 거리</b><br>'+
+    '예) 8.15km를 41:20에 완주 → 환산 42:36</div>'+
+  '<div style="height:16px"></div>'+
+  '<button class="btn ghost sm" type="button" data-act="closeSheet">알겠어요</button>';
+}
+function raceForm(){
+  return '<h2>대회 추가</h2><p class="meta">남은 날짜를 자동으로 세어드려요.</p><form id="raceForm">'+
+  '<div class="field"><label for="rName">대회 이름</label><input id="rName" required placeholder="예: 가을 10K 레이스"></div>'+
+  '<div class="field"><label for="rDate">날짜</label><input id="rDate" type="date" value="'+todayISO()+'" required></div>'+
+  '<div class="field"><label for="rDist">종목</label><select id="rDist"><option>5K</option><option selected>10K</option><option>하프</option><option>풀</option><option>기타</option></select></div>'+
+  '<div class="field"><label for="rPlace">장소 (선택)</label><input id="rPlace" placeholder="예: 서울"></div>'+
+  '<button class="btn" type="submit">저장</button></form>';
+}
+function dataSheet(){
+  return '<h2>내 기록 가져가기</h2>'+
+  '<p class="meta">기록은 이 브라우저에만 있어요. 다른 기기로 옮기려면 복사해서 붙여넣으면 돼요.</p>'+
+  '<div class="field"><label for="dOut">내 기록 (JSON)</label><textarea id="dOut" readonly style="min-height:110px;font-size:11px">'+esc(JSON.stringify({runs:S.runs,races:S.races}))+'</textarea></div>'+
+  '<button class="btn sm ghost" type="button" data-act="copyData">복사하기</button>'+
+  '<div style="height:18px"></div>'+
+  '<div class="field"><label for="dIn">붙여넣어 불러오기</label><textarea id="dIn" placeholder="여기에 붙여넣으세요" style="min-height:90px;font-size:11px"></textarea></div>'+
+  '<p class="err" id="dErr" hidden></p>'+
+  '<button class="btn sm" type="button" data-act="importData">불러오기 (기존 기록에 더하기)</button>';
+}
+function resultSheet(rec){
+  var rows=BOARD||[];
+  var idx=-1;
+  for(var i=0;i<rows.length;i++){if(rows[i].id===rec.id){idx=i;break}}
+  var head;
+  if(idx>=0){
+    var pct=Math.max(1,Math.round((idx+1)/rows.length*100));
+    head='<div class="pct"><b>상위 '+pct+'%</b><span>전체 '+rows.length+'명 중 '+(idx+1)+'위</span></div>';
+  }else{
+    head='<div class="pct"><b>'+fmtTime(rec.normalized_s)+'</b><span>환산 기록</span></div>';
+  }
+  return '<h2>올라갔어요</h2>'+
+  '<p class="meta">여의도 고구마런 · 환산 '+fmtTime(rec.normalized_s)+
+    ' (실측 '+(rec.distance_m/1000).toFixed(2)+'km '+fmtTime(rec.duration_s)+')</p>'+
+  head+
+  '<button class="btn ghost sm" type="button" data-act="closeSheet">랭킹 보기</button>';
+}
+
+/* --- 제출 분기 --- */
+function startSubmit(id){
+  if(!SB_ON){alert("랭킹은 아직 준비 중이에요.");return}
+  loadCourse().then(function(){
+    if(!CO){alert("코스 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");return}
+    if(!A.token){ A.pending=id; saveAuth(); openSheet(authSheet()); return }
+    if(!A.nick){ A.pending=id; saveAuth(); openSheet(nickSheet()); return }
+    openSheet(submitSheet(id));
+    previewNorm();
+  });
+}
+function previewNorm(){
+  var box=document.getElementById("sPrev");
+  if(!box)return;
+  var km=parseFloat((document.getElementById("sKm")||{}).value);
+  var sec=(+(document.getElementById("sM")||{}).value||0)*60+(+(document.getElementById("sS")||{}).value||0);
+  if(!(km>0)||!(sec>0)){box.innerHTML="8.4km 환산 기록이 여기 표시돼요.";return}
+  var n=normalized(Math.round(km*1000),sec);
+  box.innerHTML='8.4km 환산 기록 <b class="num">'+fmtTime(n)+'</b> · 실측 '+km.toFixed(2)+'km '+fmtTime(sec);
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click",function(e){
+  var el=e.target.closest("[data-act]");
+  if(!el)return;
+  var act=el.getAttribute("data-act");
+
+  if(act==="closeSheet"){ if(e.target===el){closeSheet();if(S.bestMode==="rank")afterRank()} return }
+  if(act==="openAdd"){ openSheet(addForm()); return }
+  if(act==="openRace"){ openSheet(raceForm()); return }
+  if(act==="openData"){ openSheet(dataSheet()); return }
+  if(act==="detail"){ openSheet(detailSheet(el.getAttribute("data-id"))); return }
+  if(act==="editRun"){
+    var r=S.runs.filter(function(x){return x.id===el.getAttribute("data-id")})[0];
+    openSheet(addForm(r)); return;
+  }
+  if(act==="delRun"){
+    var id=el.getAttribute("data-id");
+    S.runs=S.runs.filter(function(x){return x.id!==id});
+    save();closeSheet();route();return;
+  }
+  if(act==="delRace"){
+    var rid=el.getAttribute("data-id");
+    S.races=S.races.filter(function(x){return x.id!==rid});
+    save();route();return;
+  }
+  if(act==="bestTab"){ S.bestTab=el.getAttribute("data-c"); save(); route(); return }
+  if(act==="bestMode"){ S.bestMode=el.getAttribute("data-m"); save(); route(); return }
+  if(act==="whyNorm"){ openSheet(normSheet()); return }
+  if(act==="openAuth"){ openSheet(authSheet()); return }
+  if(act==="openNick"){ openSheet(nickSheet()); return }
+  if(act==="openPicker"){ loadCourse().then(function(){openSheet(pickerSheet())}); return }
+  if(act==="pickRun"){ openSheet(submitSheet(el.getAttribute("data-id"))); previewNorm(); return }
+  if(act==="startSubmit"){ startSubmit(el.getAttribute("data-id")); return }
+  if(act==="signOut"){ signOut(); BOARD=null; route(); return }
+  if(act==="clearSeed"){
+    S={seeded:false,name:S.name,goal:S.goal,runs:[],races:[],submitted:{}};
+    save();route();return;
+  }
+  if(act==="copyData"){
+    var ta=document.getElementById("dOut");
+    try{
+      navigator.clipboard.writeText(ta.value).then(function(){el.textContent="복사됐어요"},
+        function(){ta.select();el.textContent="직접 복사해 주세요"});
+    }catch(err){ta.select();el.textContent="직접 복사해 주세요"}
+    return;
+  }
+  if(act==="importData"){
+    var raw=document.getElementById("dIn").value.trim(), err=document.getElementById("dErr");
+    try{
+      var o=JSON.parse(raw);
+      if(!o||!Array.isArray(o.runs))throw 0;
+      o.runs.forEach(function(x){
+        if(typeof x.km==="number"&&typeof x.sec==="number"&&x.date)
+          S.runs.push({id:uid(),date:x.date,course:x.course||"",km:+x.km,sec:+x.sec,hr:x.hr||"",note:x.note||""});
+      });
+      if(Array.isArray(o.races))o.races.forEach(function(x){
+        if(x.name&&x.date)S.races.push({id:uid(),name:x.name,date:x.date,dist:x.dist||"",place:x.place||""});
+      });
+      S.seeded=false;save();closeSheet();route();
+    }catch(x2){ err.textContent="형식을 읽지 못했어요. 복사한 내용을 그대로 붙여넣어 주세요."; err.hidden=false }
+    return;
+  }
+});
+
+document.addEventListener("submit",function(e){
+  /* 기록 추가·수정 */
+  if(e.target.id==="runForm"){
+    e.preventDefault();
+    var err=document.getElementById("fErr");err.hidden=true;
+    var km=parseFloat(document.getElementById("fKm").value);
+    var sec=(+document.getElementById("fH").value||0)*3600+(+document.getElementById("fM").value||0)*60+(+document.getElementById("fS").value||0);
+    if(!(km>0)){err.textContent="거리를 입력해 주세요.";err.hidden=false;return}
+    if(!(sec>0)){err.textContent="시간을 입력해 주세요.";err.hidden=false;return}
+    var ps=sec/km;
+    if(ps<120){err.textContent="페이스가 2:00/km보다 빨라요. 거리나 시간을 확인해 주세요.";err.hidden=false;return}
+    var id=document.getElementById("fId").value;
+    var obj={
+      id:id||uid(),
+      date:document.getElementById("fDate").value||todayISO(),
+      course:document.getElementById("fCourse").value.trim(),
+      km:Math.round(km*100)/100, sec:sec,
+      hr:+document.getElementById("fHr").value||"",
+      note:document.getElementById("fNote").value.trim()
+    };
+    if(id){S.runs=S.runs.map(function(x){return x.id===id?obj:x})}
+    else{S.runs.push(obj);S.seeded=false}
+    save();closeSheet();route();return;
+  }
+
+  /* 대회 */
+  if(e.target.id==="raceForm"){
+    e.preventDefault();
+    S.races.push({id:uid(),
+      name:document.getElementById("rName").value.trim(),
+      date:document.getElementById("rDate").value,
+      dist:document.getElementById("rDist").value,
+      place:document.getElementById("rPlace").value.trim()});
+    save();closeSheet();route();return;
+  }
+
+  /* 로그인 링크 */
+  if(e.target.id==="authForm"){
+    e.preventDefault();
+    var ae=document.getElementById("aErr"),ao=document.getElementById("aOk"),ab=document.getElementById("aBtn");
+    ae.hidden=true;ao.hidden=true;ab.disabled=true;ab.textContent="보내는 중…";
+    sendMagicLink(document.getElementById("aEmail").value.trim()).then(function(){
+      ao.textContent="메일을 보냈어요. 링크를 누르면 여기로 돌아와요.";ao.hidden=false;
+      ab.textContent="메일 확인해 주세요";
+    }).catch(function(x){
+      ae.textContent=x.message;ae.hidden=false;
+      ab.disabled=false;ab.textContent="다시 보내기";
+    });
+    return;
+  }
+
+  /* 닉네임 */
+  if(e.target.id==="nickForm"){
+    e.preventDefault();
+    var ne=document.getElementById("nErr"),nb=document.getElementById("nBtn");
+    ne.hidden=true;nb.disabled=true;nb.textContent="저장 중…";
+    createProfile(document.getElementById("nNick").value.trim()).then(function(){
+      var p=A.pending;
+      if(p){delete A.pending;saveAuth();openSheet(submitSheet(p));previewNorm()}
+      else{closeSheet();route()}
+    }).catch(function(x){
+      ne.textContent=x.message;ne.hidden=false;
+      nb.disabled=false;nb.textContent="저장";
+    });
+    return;
+  }
+
+  /* 랭킹 제출 */
+  if(e.target.id==="subForm"){
+    e.preventDefault();
+    var se=document.getElementById("sErr"),sb=document.getElementById("sBtn");
+    se.hidden=true;
+    var rid=document.getElementById("sId").value;
+    var run=S.runs.filter(function(x){return x.id===rid})[0];
+    if(!run)return;
+
+    var km=parseFloat(document.getElementById("sKm").value);
+    var sec=(+document.getElementById("sM").value||0)*60+(+document.getElementById("sS").value||0);
+    var dateV=document.getElementById("sDate").value;
+    var file=(document.getElementById("sImg").files||[])[0]||null;
+
+    if(!(km>0)){se.textContent="거리를 입력해 주세요.";se.hidden=false;return}
+    if(!(sec>0)){se.textContent="완주 시간을 입력해 주세요.";se.hidden=false;return}
+    var dm=Math.round(km*1000);
+    if(dm<cLo()||dm>cHi()){
+      se.textContent="고구마런은 "+(cLo()/1000).toFixed(1)+"~"+(cHi()/1000).toFixed(1)+
+        "km 기록만 올릴 수 있어요. 한 바퀴를 다 도셨나요?";
+      se.hidden=false;return;
+    }
+    if(dateV>todayISO()){se.textContent="아직 오지 않은 날짜예요.";se.hidden=false;return}
+    if(normalized(dm,sec)<1500){se.textContent="기록을 다시 확인해 주세요.";se.hidden=false;return}
+
+    sb.disabled=true;sb.textContent="올리는 중…";
+    var edited=(dm!==Math.round(run.km*1000))||(sec!==run.sec)||(dateV!==run.date);
+    submitRecord(run,{
+      distance_m:dm,duration_s:sec,ran_at:dateV,
+      source:document.getElementById("sSrc").value,
+      file:file,was_edited:edited
+    }).then(function(rec){
+      return loadBoard().then(function(){return rec}).catch(function(){return rec});
+    }).then(function(rec){
+      S.bestMode="rank";save();
+      if(rec)openSheet(resultSheet(rec)); else closeSheet();
+      route();
+    }).catch(function(x){
+      se.textContent=x.message;se.hidden=false;
+      sb.disabled=false;sb.textContent="다시 올리기";
+    });
+    return;
+  }
+});
+
+document.addEventListener("change",function(e){
+  if(e.target.id==="goalInput"){
+    var v=parseInt(e.target.value,10);
+    if(v>0&&v<=300){S.goal=v;save();route()}
+  }
+});
+document.addEventListener("input",function(e){
+  if(e.target.id==="sKm"||e.target.id==="sM"||e.target.id==="sS")previewNorm();
+});
+document.addEventListener("keydown",function(e){ if(e.key==="Escape")closeSheet() });
+window.addEventListener("hashchange",route);
+
+/* ---------- boot ----------
+   매직링크 토큰을 먼저 소비한 다음 라우팅합니다. */
+function boot(){
+  var p = SB_ON ? consumeHash() : Promise.resolve();
+  p.catch(function(){}).then(function(){
+    route();
+    if(SB_ON){
+      loadCourse().then(function(){
+        if(A.token && !A.nick) return loadMe();
+      }).then(function(){
+        if(S.bestMode==="rank")afterRank();
+        var pend=A.pending;
+        if(pend && A.token && A.nick){
+          delete A.pending;saveAuth();
+          openSheet(submitSheet(pend));previewNorm();
+        }
+      }).catch(function(){});
+    }
+  });
+}
+boot();
+})();
+</script>
+
+</body></html>
