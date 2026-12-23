@@ -793,7 +793,8 @@ function paintBoard(){
   }
 
   var foot='<div class="tip flat">실제로 뛴 거리가 조금씩 달라서, 8.4km 기준으로 환산한 기록으로 줄을 세워요. '+
-    '<button type="button" data-act="whyNorm" style="color:var(--brand);font-weight:700">왜 환산하나요?</button></div>';
+    '<button type="button" data-act="whyNorm" style="color:var(--brand);font-weight:700">왜 환산하나요?</button></div>'+
+    '<div class="tip flat">모든 기록은 올릴 때 찍은 캡처로 확인돼요. 상위권 기록은 캡처를 다시 들여다봐요.</div>';
 
   var out=A.token&&A.nick
     ? '<p class="foot"><button type="button" data-act="signOut" style="color:var(--faint);text-decoration:underline">로그아웃</button></p>'
@@ -970,9 +971,9 @@ function submitSheet(id){
   '<div class="field"><label for="sSrc">기록을 어디서 재셨어요?</label><select id="sSrc">'+
     SOURCES.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>'}).join("")+
     '</select></div>'+
-  '<div class="field"><label for="sImg">워치·앱 화면 캡처 (선택)</label>'+
-    '<input id="sImg" type="file" accept="image/*">'+
-    '<p class="hint">같은 캡처는 한 번만 올릴 수 있어요. 공개되지 않고 확인용으로만 보관해요.</p></div>'+
+  '<div class="field"><label for="sImg">워치·앱 화면 캡처</label>'+
+    '<input id="sImg" type="file" accept="image/*" required>'+
+    '<p class="hint">랭킹에 올리려면 캡처가 꼭 있어야 해요. 같은 캡처는 한 번만 올릴 수 있고, 공개되지 않고 확인용으로만 보관해요.</p></div>'+
   '<div class="tip flat" id="sPrev">8.4km 환산 기록이 여기 표시돼요.</div>'+
   '<div style="height:14px"></div>'+
   '<p class="err" id="sErr" hidden></p>'+
@@ -1204,6 +1205,7 @@ document.addEventListener("submit",function(e){
 
     if(!(km>0)){se.textContent="거리를 입력해 주세요.";se.hidden=false;return}
     if(!(sec>0)){se.textContent="완주 시간을 입력해 주세요.";se.hidden=false;return}
+    if(!file){se.textContent="워치·앱 화면 캡처를 올려 주세요. 랭킹엔 캡처 있는 기록만 올라가요.";se.hidden=false;return}
     var dm=Math.round(km*1000);
     if(dm<cLo()||dm>cHi()){
       se.textContent="고구마런은 "+(cLo()/1000).toFixed(1)+"~"+(cHi()/1000).toFixed(1)+
