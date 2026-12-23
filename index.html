@@ -100,6 +100,8 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 .empty{text-align:center;color:var(--muted);font-size:13.5px;padding:34px 18px;border:1px dashed var(--line);border-radius:16px}
 .empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}
+.empty.first{border-color:var(--brand);background:rgba(198,255,0,.05)}
+.empty.first b{color:var(--brand);font-size:17px}
 
 /* buttons */
 .btn{display:block;width:100%;background:var(--brand);color:var(--ink);font-weight:900;font-size:15px;padding:14px;border-radius:14px;text-align:center;text-decoration:none}
@@ -776,7 +778,7 @@ function paintBoard(){
   var body;
   if(!rows.length){
     body=tier==="all"
-      ? '<div class="empty"><b>아직 올라온 기록이 없어요</b>'+esc(coName())+'을 뛰고 첫 기록을 올려보세요.</div>'
+      ? '<div class="empty first"><b>1등 자리가 비어있어요</b>'+esc(coName())+'을 뛰고 지금 올리면 이 코스의 첫 랭커가 돼요.</div>'
       : '<div class="empty"><b>이 등급엔 아직 기록이 없어요</b>다른 등급을 확인해 보세요.</div>';
   }else{
     body='<ul class="rank">'+rows.slice(0,50).map(function(r,i){
