@@ -202,7 +202,10 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 var SB_URL = "https://rjotjnmdlhsiqrvkzgkr.supabase.co";
 var SB_KEY = "sb_publishable_PQuAXVxsgcRk7hK6dsY2iQ_QFTY3Kc2";
 
-var COURSE_SLUG = "yeouido-goguma";
+var DEFAULT_COURSE_SLUG = "yeouido-goguma";
+function courseSlug(){return S.course||DEFAULT_COURSE_SLUG}
+function coName(){return (CO&&CO.name)||"고구마런"}
+function coKm(){return ((CO&&CO.official_distance_m)||8400)/1000}
 var SOURCES = [
   ["nrc","나이키 런 클럽"],["strava","스트라바"],["garmin","가민"],
   ["apple","애플 워치"],["samsung","삼성 헬스"],["runday","런데이"],
@@ -244,6 +247,7 @@ function saveAuth(){
 }
 var A=loadAuth();
 var CO=null;      // 코스 레코드 (서버에서 로드)
+var COURSES=null; // 코스 목록 캐시
 var BOARD=null;   // 랭킹 캐시
 
 /* ---------- util ---------- */
@@ -377,15 +381,24 @@ function loadMe(){
       saveAuth();
     }).catch(function(){});
 }
+function loadCourses(){
+  if(!SB_ON)return Promise.resolve([]);
+  if(COURSES)return Promise.resolve(COURSES);
+  return sbGet("/rest/v1/courses?select=*&is_active=eq.true&order=name.asc")
+    .then(function(rows){COURSES=rows||[];return COURSES})
+    .catch(function(){return []});
+}
 function loadCourse(){
-  if(!SB_ON||CO)return Promise.resolve(CO);
-  return sbGet("/rest/v1/courses?select=*&slug=eq."+COURSE_SLUG)
+  if(!SB_ON)return Promise.resolve(null);
+  if(CO && CO.slug===courseSlug())return Promise.resolve(CO);
+  CO=null;BOARD=null;
+  return sbGet("/rest/v1/courses?select=*&slug=eq."+courseSlug())
     .then(function(rows){CO=(rows&&rows[0])||null;return CO})
     .catch(function(){return null});
 }
 function loadBoard(){
   return sbGet("/rest/v1/course_rankings?select=id,nickname,normalized_s,distance_m,duration_s,ran_at"+
-               "&course_slug=eq."+COURSE_SLUG+"&order=normalized_s.asc&limit=200")
+               "&course_slug=eq."+courseSlug()+"&order=normalized_s.asc&limit=200")
     .then(function(rows){BOARD=rows||[];return BOARD});
 }
 function createProfile(nick){
@@ -431,7 +444,9 @@ function submitRecord(run,f){
       })
     }).then(sbJson);
   }).then(function(rows){
-    S.submitted[run.id]=true;save();
+    S.submitted[run.id]=S.submitted[run.id]||{};
+    S.submitted[run.id][courseSlug()]=true;
+    save();
     return (rows&&rows[0])||null;
   });
 }
@@ -441,7 +456,7 @@ function normalized(distance_m,duration_s){
 }
 var TIERS=[["all","전체"],["adv","고수 · 5'00\"/km 이하"],["mid","중급 · 5'00~6'00/km"],["beg","초보 · 6'00/km 이상"]];
 function paceTier(normalized_s){
-  var od=((CO&&CO.official_distance_m)||8400)/1000;
+  var od=coKm();
   var ps=normalized_s/od;
   if(ps<300)return "adv";
   if(ps<360)return "mid";
@@ -457,7 +472,7 @@ function eligible(run){
 function eligibleRuns(){
   return sorted().filter(function(r){
     var m=Math.round(r.km*1000);
-    return m>=cLo() && m<=cHi() && !S.submitted[r.id];
+    return m>=cLo() && m<=cHi() && !(S.submitted[r.id]&&S.submitted[r.id][courseSlug()]);
   });
 }
 
@@ -605,7 +620,7 @@ function renderBest(){
   return seedBanner()+
   '<h1 class="view">베스트</h1>'+
   '<p class="sub">'+(mode==="mine"?"코스별 내 최고 기록 · 페이스 빠른 순"
-                                  :"여의도 고구마런 · 8.4km 환산 기록 순")+'</p>'+
+                                  :"코스를 골라 환산 기록 순위를 봐요")+'</p>'+
   '<div class="seg">'+
     '<button type="button" data-act="bestMode" data-m="mine" aria-pressed="'+(mode==="mine")+'">내 기록</button>'+
     '<button type="button" data-act="bestMode" data-m="rank" aria-pressed="'+(mode==="rank")+'">코스 랭킹</button>'+
@@ -636,19 +651,36 @@ function mineBody(){
 function rankBody(){
   if(!SB_ON){
     return '<div class="empty"><b>랭킹은 준비 중이에요</b>'+
-      '곧 여의도 고구마런부터 열어요. 그때까지는 내 기록끼리만 비교해요.</div>';
+      '곧 열어요. 그때까지는 내 기록끼리만 비교해요.</div>';
   }
   var flash=A.flash?'<div class="tip bad">'+esc(A.flash)+'</div><div style="height:12px"></div>':"";
   if(A.flash){delete A.flash;saveAuth()}
-  return flash+calcCard()+'<div id="boardBox"><div class="empty">불러오는 중이에요…</div></div>';
+  return flash+'<div id="courseSel"></div><div id="calcWrap">'+calcCard()+'</div>'+
+    '<div id="boardBox"><div class="empty">불러오는 중이에요…</div></div>';
+}
+function paintCalcCard(){
+  var box=document.getElementById("calcWrap");
+  if(box)box.innerHTML=calcCard();
+}
+function paintCourseSel(){
+  var box=document.getElementById("courseSel");
+  if(!box)return;
+  var list=COURSES||[];
+  if(!list.length){box.innerHTML="";return}
+  box.innerHTML='<div class="field"><label for="courseSelect">코스</label>'+
+    '<select id="courseSelect">'+list.map(function(c){
+      return '<option value="'+esc(c.slug)+'"'+(c.slug===courseSlug()?' selected':'')+'>'+
+        esc(c.name)+' · '+(c.official_distance_m/1000).toFixed(1)+'km</option>';
+    }).join("")+'</select></div>'+
+    '<div style="height:12px"></div>';
 }
 
-/* 예상 랭킹 계산기 — 고구마런 기준, 로그인 없이도 써볼 수 있음 */
+/* 예상 랭킹 계산기 — 선택한 코스 기준, 로그인 없이도 써볼 수 있음 */
 function calcCard(){
   return '<div class="card"><h3>예상 랭킹 계산기</h3>'+
-    '<p class="sub" style="margin:0 0 14px">이 기록이면 고구마런에서 몇 등쯤일지 미리 확인해요</p>'+
+    '<p class="sub" style="margin:0 0 14px">이 기록이면 '+esc(coName())+'에서 몇 등쯤일지 미리 확인해요</p>'+
     '<div class="field"><label for="cKm">거리 (km)</label>'+
-      '<input id="cKm" type="number" step="0.01" inputmode="decimal" placeholder="8.40"></div>'+
+      '<input id="cKm" type="number" step="0.01" inputmode="decimal" placeholder="'+coKm().toFixed(2)+'"></div>'+
     '<div class="field"><label for="cM">예상 완주 시간</label><div class="trio">'+
       '<input id="cM" type="number" min="0" max="179" inputmode="numeric" placeholder="42" aria-label="분"><em>분</em>'+
       '<input id="cS" type="number" min="0" max="59" inputmode="numeric" placeholder="00" aria-label="초"><em>초</em></div></div>'+
@@ -671,7 +703,7 @@ function runCalc(){
     var rank=faster+1, total=rows.length+1;
     var pct=Math.max(1,Math.round(rank/total*100));
     var warn=(dm<cLo()||dm>cHi())
-      ? '<p class="hint">※ 고구마런 인정 범위('+(cLo()/1000).toFixed(1)+'~'+(cHi()/1000).toFixed(1)+'km) 밖이라 실제로는 못 올려요. 참고용 계산이에요.</p>'
+      ? '<p class="hint">※ '+esc(coName())+' 인정 범위('+(cLo()/1000).toFixed(1)+'~'+(cHi()/1000).toFixed(1)+'km) 밖이라 실제로는 못 올려요. 참고용 계산이에요.</p>'
       : '';
     out.innerHTML='<div class="pct"><b>상위 '+pct+'%</b>'+
       '<span>지금 기록이면 '+total+'명 중 '+rank+'위 · 환산 '+fmtTime(n)+'</span></div>'+warn;
@@ -682,11 +714,23 @@ function runCalc(){
 function afterRank(){
   if(!SB_ON)return;
   if(!document.getElementById("boardBox"))return;
-  loadCourse().then(loadBoard).then(paintBoard).catch(function(e){
+  Promise.all([loadCourses(),loadCourse()]).then(function(){
+    paintCourseSel();
+    paintCalcCard();
+    return loadBoard();
+  }).then(paintBoard).catch(function(e){
     var b=document.getElementById("boardBox");
     if(b)b.innerHTML=ctaBlock()+
       '<div class="empty"><b>랭킹을 불러오지 못했어요</b>'+esc(e.message)+'</div>';
   });
+}
+function switchCourse(slug){
+  if(slug===courseSlug())return;
+  S.course=slug;S.bestTier="all";save();
+  CO=null;BOARD=null;
+  var box=document.getElementById("boardBox");
+  if(box)box.innerHTML='<div class="empty">불러오는 중이에요…</div>';
+  afterRank();
 }
 
 /* 다음에 할 행동을 보드 "위"에 둡니다.
@@ -731,7 +775,7 @@ function paintBoard(){
   var body;
   if(!rows.length){
     body=tier==="all"
-      ? '<div class="empty"><b>아직 올라온 기록이 없어요</b>고구마런을 뛰고 첫 기록을 올려보세요.</div>'
+      ? '<div class="empty"><b>아직 올라온 기록이 없어요</b>'+esc(coName())+'을 뛰고 첫 기록을 올려보세요.</div>'
       : '<div class="empty"><b>이 등급엔 아직 기록이 없어요</b>다른 등급을 확인해 보세요.</div>';
   }else{
     body='<ul class="rank">'+rows.slice(0,50).map(function(r,i){
@@ -745,7 +789,7 @@ function paintBoard(){
     }).join("")+'</ul>';
   }
 
-  var foot='<div class="tip flat">실제로 뛴 거리가 조금씩 달라서, 8.4km 기준으로 환산한 기록으로 줄을 세워요. '+
+  var foot='<div class="tip flat">실제로 뛴 거리가 조금씩 달라서, '+coKm().toFixed(1)+'km 기준으로 환산한 기록으로 줄을 세워요. '+
     '<button type="button" data-act="whyNorm" style="color:var(--brand);font-weight:700">왜 환산하나요?</button></div>'+
     '<div class="tip flat">기록은 자기 신고 기반이에요. 아직 자동으로 검증하진 않아요.</div>';
 
@@ -792,7 +836,9 @@ function addForm(r){
   '<div class="field"><label for="fDate">날짜</label><input id="fDate" type="date" value="'+(r.date||todayISO())+'" required></div>'+
   '<div class="field"><label for="fCourse">코스</label><input id="fCourse" list="courseList" placeholder="예: 탄천, 한강" value="'+esc(r.course||"")+'">'+
     '<datalist id="courseList">'+Object.keys(cs).map(function(c){return '<option value="'+esc(c)+'">'}).join("")+
-    '<option value="한강"><option value="탄천"><option value="올림픽공원"><option value="여의도 고구마런"><option value="트레드밀"></datalist></div>'+
+    '<option value="한강"><option value="탄천"><option value="올림픽공원"><option value="트레드밀">'+
+    (COURSES||[]).map(function(c){return '<option value="'+esc(c.name)+'">'}).join("")+
+    '</datalist></div>'+
   '<div class="field"><label for="fKm">거리 (km)</label><input id="fKm" type="number" step="0.01" min="0.1" max="300" inputmode="decimal" value="'+(r.km||"")+'" required></div>'+
   '<div class="field"><label for="fH">시간</label><div class="trio">'+
     '<input id="fH" type="number" min="0" max="23" inputmode="numeric" value="'+h+'" aria-label="시"><em>시</em>'+
@@ -828,11 +874,11 @@ function detailSheet(id){
   if(!tips.length)tips.push('같은 코스를 한 번 더 달리면 기록이 줄었는지 비교해 드릴게요.');
 
   var rank="";
-  if(S.submitted[r.id]){
-    rank='<div class="tip flat">이 기록은 고구마런 랭킹에 올렸어요.</div>';
+  if(S.submitted[r.id]&&S.submitted[r.id][courseSlug()]){
+    rank='<div class="tip flat">이 기록은 '+esc(coName())+' 랭킹에 올렸어요.</div>';
   }else if(SB_ON && eligible(r)){
     rank='<div style="height:16px"></div>'+
-      '<button class="btn" type="button" data-act="startSubmit" data-id="'+r.id+'">고구마런 랭킹에 올리기</button>';
+      '<button class="btn" type="button" data-act="startSubmit" data-id="'+r.id+'">'+esc(coName())+' 랭킹에 올리기</button>';
   }
 
   return '<h2>'+esc(r.course||"러닝")+'</h2>'+
@@ -875,7 +921,7 @@ function nickSheet(){
 /* 우측 상단 프로필 버튼 — 로그인 전: 로그인 시트, 로그인 후: 내 프로필 */
 function profileSheet(){
   return '<h2>'+esc(A.nick)+'님</h2>'+
-  '<p class="meta">여의도 고구마런 랭킹에 '+esc(A.nick)+'(으)로 참여 중이에요.</p>'+
+  '<p class="meta">코스 랭킹에 '+esc(A.nick)+'(으)로 참여 중이에요.</p>'+
   '<button class="btn" type="button" data-act="goRank">내 랭킹 보기</button>'+
   '<div style="height:10px"></div>'+
   '<button class="btn ghost sm" type="button" data-act="signOut">로그아웃</button>';
@@ -887,9 +933,9 @@ function pickerSheet(){
   var list=eligibleRuns();
   if(!list.length){
     return '<h2>올릴 기록 고르기</h2>'+
-      '<p class="meta">여의도 고구마런은 '+lo+'~'+hi+'km 기록만 올릴 수 있어요.</p>'+
+      '<p class="meta">'+esc(coName())+'은 '+lo+'~'+hi+'km 기록만 올릴 수 있어요.</p>'+
       '<div class="empty"><b>올릴 수 있는 기록이 없어요</b>'+
-        '한 바퀴(8.4km쯤) 뛴 기록을 먼저 추가해 주세요. 이미 올린 기록은 여기 안 보여요.</div>'+
+        '한 바퀴('+coKm().toFixed(1)+'km쯤) 뛴 기록을 먼저 추가해 주세요. 이미 올린 기록은 여기 안 보여요.</div>'+
       '<div style="height:14px"></div>'+
       '<button class="btn" type="button" data-act="openAdd">기록 추가하기</button>';
   }
@@ -909,9 +955,9 @@ function submitSheet(id){
   var r=S.runs.filter(function(x){return x.id===id})[0];
   if(!r)return closeSheet();
   var m=Math.floor(r.sec/60), s=r.sec%60;
-  return '<h2>고구마런 랭킹에 올리기</h2>'+
-  '<p class="meta">'+esc(CO?CO.name:"여의도 고구마런")+' · 공식 '+
-    ((CO?CO.official_distance_m:8400)/1000).toFixed(1)+'km · '+esc(CO&&CO.start_point||"")+'</p>'+
+  return '<h2>'+esc(coName())+' 랭킹에 올리기</h2>'+
+  '<p class="meta">'+esc(coName())+' · 공식 '+
+    coKm().toFixed(1)+'km · '+esc((CO&&CO.start_point)||"")+'</p>'+
   '<form id="subForm">'+
   '<input type="hidden" id="sId" value="'+esc(r.id)+'">'+
   '<div class="field"><label for="sKm">실제로 뛴 거리 (km)</label>'+
@@ -924,20 +970,24 @@ function submitSheet(id){
   '<div class="field"><label for="sSrc">기록을 어디서 재셨어요?</label><select id="sSrc">'+
     SOURCES.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>'}).join("")+
     '</select></div>'+
-  '<div class="tip flat" id="sPrev">8.4km 환산 기록이 여기 표시돼요.</div>'+
+  '<div class="tip flat" id="sPrev">'+coKm().toFixed(1)+'km 환산 기록이 여기 표시돼요.</div>'+
   '<div style="height:14px"></div>'+
   '<p class="err" id="sErr" hidden></p>'+
   '<button class="btn" type="submit" id="sBtn">올리기</button></form>';
 }
 function normSheet(){
+  var km=coKm();
+  var exKm=+(km+0.05).toFixed(2); // 예시: GPS로 조금 더 길게 찍힌 거리
+  var exSec=Math.round(exKm*300);          // 실측 거리를 5'00"/km 페이스로 뛴 시간
+  var normSec=Math.round(exSec*km/exKm);   // 공식 거리 기준 환산 시간
   return '<h2>왜 환산하나요?</h2>'+
   '<p class="meta">공정하게 줄을 세우기 위한 보정이에요.</p>'+
-  '<div class="tip">같은 둘레길을 돌아도 GPS에 찍히는 거리는 8.1km에서 8.9km까지 흩어져요. '+
+  '<div class="tip">같은 둘레길을 돌아도 GPS에 찍히는 거리는 '+(cLo()/1000).toFixed(1)+'km에서 '+(cHi()/1000).toFixed(1)+'km까지 흩어져요. '+
     '출발 지점이 몇십 미터 다르고, 안쪽·바깥쪽 라인을 타고, 신호에 걸려 기록이 끊기기 때문이에요.</div>'+
   '<div class="tip">실측 시간을 그대로 줄 세우면 짧게 돈 사람이 자동으로 유리해져요. '+
-    '그래서 모든 기록을 8.4km 기준으로 환산해서 비교해요.</div>'+
-  '<div class="tip flat"><b class="num">환산 기록 = 실제 시간 × 8.4 ÷ 실제 거리</b><br>'+
-    '예) 8.15km를 41:20에 완주 → 환산 42:36</div>'+
+    '그래서 모든 기록을 '+km.toFixed(1)+'km 기준으로 환산해서 비교해요.</div>'+
+  '<div class="tip flat"><b class="num">환산 기록 = 실제 시간 × '+km.toFixed(1)+' ÷ 실제 거리</b><br>'+
+    '예) '+exKm+'km를 '+fmtTime(exSec)+'에 완주 → 환산 '+fmtTime(normSec)+'</div>'+
   '<div style="height:16px"></div>'+
   '<button class="btn ghost sm" type="button" data-act="closeSheet">알겠어요</button>';
 }
@@ -971,7 +1021,7 @@ function resultSheet(rec){
     head='<div class="pct"><b>'+fmtTime(rec.normalized_s)+'</b><span>환산 기록</span></div>';
   }
   return '<h2>올라갔어요</h2>'+
-  '<p class="meta">여의도 고구마런 · 환산 '+fmtTime(rec.normalized_s)+
+  '<p class="meta">'+esc(coName())+' · 환산 '+fmtTime(rec.normalized_s)+
     ' (실측 '+(rec.distance_m/1000).toFixed(2)+'km '+fmtTime(rec.duration_s)+')</p>'+
   head+
   '<button class="btn ghost sm" type="button" data-act="closeSheet">랭킹 보기</button>';
@@ -993,9 +1043,9 @@ function previewNorm(){
   if(!box)return;
   var km=parseFloat((document.getElementById("sKm")||{}).value);
   var sec=(+(document.getElementById("sM")||{}).value||0)*60+(+(document.getElementById("sS")||{}).value||0);
-  if(!(km>0)||!(sec>0)){box.innerHTML="8.4km 환산 기록이 여기 표시돼요.";return}
+  if(!(km>0)||!(sec>0)){box.innerHTML=coKm().toFixed(1)+"km 환산 기록이 여기 표시돼요.";return}
   var n=normalized(Math.round(km*1000),sec);
-  box.innerHTML='8.4km 환산 기록 <b class="num">'+fmtTime(n)+'</b> · 실측 '+km.toFixed(2)+'km '+fmtTime(sec);
+  box.innerHTML=coKm().toFixed(1)+'km 환산 기록 <b class="num">'+fmtTime(n)+'</b> · 실측 '+km.toFixed(2)+'km '+fmtTime(sec);
 }
 
 /* ---------- events ---------- */
@@ -1156,7 +1206,7 @@ document.addEventListener("submit",function(e){
     if(!(sec>0)){se.textContent="완주 시간을 입력해 주세요.";se.hidden=false;return}
     var dm=Math.round(km*1000);
     if(dm<cLo()||dm>cHi()){
-      se.textContent="고구마런은 "+(cLo()/1000).toFixed(1)+"~"+(cHi()/1000).toFixed(1)+
+      se.textContent=coName()+"은 "+(cLo()/1000).toFixed(1)+"~"+(cHi()/1000).toFixed(1)+
         "km 기록만 올릴 수 있어요. 한 바퀴를 다 도셨나요?";
       se.hidden=false;return;
     }
@@ -1187,6 +1237,9 @@ document.addEventListener("change",function(e){
   if(e.target.id==="goalInput"){
     var v=parseInt(e.target.value,10);
     if(v>0&&v<=300){S.goal=v;save();route()}
+  }
+  if(e.target.id==="courseSelect"){
+    switchCourse(e.target.value);
   }
 });
 document.addEventListener("input",function(e){
