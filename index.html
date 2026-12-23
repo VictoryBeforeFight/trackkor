@@ -906,7 +906,9 @@ function authSheet(){
     '<input id="aEmail" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com">'+
     '<p class="hint">사전예약 때 쓴 메일을 넣으면 혜택이 그대로 이어져요.</p></div>'+
   '<p class="err" id="aErr" hidden></p><p class="ok" id="aOk" hidden></p>'+
-  '<button class="btn" type="submit" id="aBtn">로그인 링크 받기</button></form>';
+  '<button class="btn" type="submit" id="aBtn">로그인 링크 받기</button></form>'+
+  '<p class="hint" style="margin-top:10px">로그인하면 <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>과 '+
+  '<a href="terms.html" target="_blank" rel="noopener">이용약관</a>에 동의하는 것으로 간주돼요.</p>';
 }
 function nickSheet(){
   return '<h2>닉네임 정하기</h2>'+
@@ -925,7 +927,10 @@ function profileSheet(){
   '<p class="meta">코스 랭킹에 '+esc(A.nick)+'(으)로 참여 중이에요.</p>'+
   '<button class="btn" type="button" data-act="goRank">내 랭킹 보기</button>'+
   '<div style="height:10px"></div>'+
-  '<button class="btn ghost sm" type="button" data-act="signOut">로그아웃</button>';
+  '<button class="btn ghost sm" type="button" data-act="signOut">로그아웃</button>'+
+  '<p class="hint" style="margin-top:14px;text-align:center">'+
+  '<a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · '+
+  '<a href="terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 }
 
 /* 올릴 기록 고르기 — 랭킹 탭에서 바로 들어오는 입구 */
