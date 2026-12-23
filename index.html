@@ -21,8 +21,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"></noscript>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin="anonymous" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin="anonymous"></noscript>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script>
 <script defer src="/_vercel/insights/script.js"></script>
 <style>
@@ -217,7 +217,8 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .race .i span{font-size:11.5px;color:var(--muted)}
 .dday{flex:none;font-family:var(--num);font-weight:700;font-size:13px;background:var(--brand);color:var(--ink);padding:4px 11px;border-radius:99px}
 .dday.past{background:var(--surface-2);color:var(--muted)}
-.xbtn{flex:none;color:var(--faint);font-size:17px;padding:2px 6px;line-height:1}
+.xbtn{position:relative;flex:none;color:var(--faint);font-size:17px;padding:2px 6px;line-height:1}
+.xbtn::after{content:"";position:absolute;inset:-12px}
 .xbtn:active{color:var(--warn)}
 @media(hover:hover){.xbtn:hover{color:var(--warn)}}
 
@@ -1054,9 +1055,10 @@ function unlockScroll(){
   var y=+(document.body.dataset.scrollY||0);
   document.body.classList.remove("scroll-locked");
   document.body.style.top="";
-  /* position:fixed를 막 떼어낸 직후라 문서 높이가 아직 다시 안 늘어난 상태라, 바로 scrollTo를 부르면
-     브라우저가 0으로 잘라버려요 — 한 프레임 미뤄서 레이아웃이 다시 잡힌 뒤에 복원합니다 */
-  requestAnimationFrame(function(){window.scrollTo(0,y)});
+  document.body.offsetHeight; /* 레이아웃을 바로 확정시켜(reflow) 아래 scrollTo가 0으로 잘리지 않게 합니다.
+     한 프레임 미루면(rAF) goRank처럼 바로 이어서 해시가 바뀌는 경우 route()의 scrollTo(0,0)와
+     순서가 뒤섞여 엉뚱한 위치에 멈출 수 있어요 — 그래서 여기서 동기적으로 바로 복원합니다. */
+  window.scrollTo(0,y);
 }
 function openSheet(html){
   document.getElementById("modal").innerHTML=
@@ -1646,10 +1648,10 @@ function raceForm(){
 function dataSheet(){
   return '<h2>내 기록 가져가기</h2>'+
   '<p class="meta">기록은 이 브라우저에만 있어요. 다른 기기로 옮기려면 복사해서 붙여넣으면 돼요.</p>'+
-  '<div class="field"><label for="dOut">내 기록 (JSON)</label><textarea id="dOut" readonly style="min-height:110px;font-size:11px">'+esc(JSON.stringify({runs:S.runs,races:S.races}))+'</textarea></div>'+
+  '<div class="field"><label for="dOut">내 기록 (JSON)</label><textarea id="dOut" readonly style="min-height:110px;font-size:16px">'+esc(JSON.stringify({runs:S.runs,races:S.races}))+'</textarea></div>'+
   '<button class="btn sm ghost" type="button" data-act="copyData">복사하기</button>'+
   '<div style="height:18px"></div>'+
-  '<div class="field"><label for="dIn">붙여넣어 불러오기</label><textarea id="dIn" placeholder="여기에 붙여넣으세요" style="min-height:90px;font-size:11px"></textarea></div>'+
+  '<div class="field"><label for="dIn">붙여넣어 불러오기</label><textarea id="dIn" placeholder="여기에 붙여넣으세요" style="min-height:90px;font-size:16px"></textarea></div>'+
   '<p class="err" id="dErr" hidden></p>'+
   '<button class="btn sm" type="button" data-act="importData">불러오기 (기존 기록에 더하기)</button>';
 }
