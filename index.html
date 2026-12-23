@@ -686,7 +686,8 @@ function paintCourseSel(){
     '<select id="courseSelect">'+list.map(function(c){
       return '<option value="'+esc(c.slug)+'"'+(c.slug===courseSlug()?' selected':'')+'>'+
         esc(c.name)+' · '+(c.official_distance_m/1000).toFixed(1)+'km</option>';
-    }).join("")+'</select></div>'+
+    }).join("")+'</select>'+
+    '<p class="hint"><a href="courses.html" target="_blank" rel="noopener">코스별 거리·출발점 안내 보기</a></p></div>'+
     '<div style="height:12px"></div>';
 }
 
