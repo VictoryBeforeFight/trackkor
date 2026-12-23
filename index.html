@@ -113,15 +113,48 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .up{display:inline-block;border:1px solid var(--line);color:var(--muted);font-size:9.5px;font-weight:700;padding:0 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
 
 .tiercard{display:block;width:100%;text-align:left;cursor:pointer}
-.tiercard .tc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.tiercard .tc-cta{font-size:15px;font-weight:700}
+.tiercard .tc-top{display:flex;align-items:center;gap:12px}
+.tiercard .tc-cta{font-size:15px;font-weight:700;flex:1}
+.tiercard .tc-medal{width:52px;height:52px;flex:none;object-fit:contain}
+.tiercard .tc-main{flex:1;min-width:0}
 .tiercard .tc-label{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
 .tiercard .tc-name{font-size:17px;font-weight:900}
 .tiercard .tc-score{font-size:13px;color:var(--muted);margin-left:7px}
 .tiercard .tc-chev{color:var(--faint);font-size:19px;flex:none}
-.tiercard .tc-bar{height:6px;border-radius:99px;background:var(--surface-2);margin-top:10px;overflow:hidden}
-.tiercard .tc-bar i{display:block;height:100%;border-radius:99px}
 .tiercard .tc-sub{display:block;font-size:11.5px;color:var(--muted);margin-top:7px}
+/* .tiercard 밖(티어 상세 시트)에서도 써서 .tiercard로 범위를 좁히지 않습니다 */
+.tc-bar{height:6px;border-radius:99px;background:var(--surface-2);margin-top:10px;overflow:hidden}
+.tc-bar i{display:block;height:100%;border-radius:99px}
+
+/* 티어 상세 — 회전 메달 */
+.tier-medal-wrap{display:flex;justify-content:center;margin:-4px 0 6px}
+.tier-medal-wrap canvas{width:168px;height:168px;touch-action:none}
+
+/* 메달장 */
+.medalshelf{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px;margin-bottom:4px}
+.medal-slot{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.medal-slot img{width:100%;max-width:60px;aspect-ratio:1/1;object-fit:contain}
+.medal-slot span{font-size:9.5px;color:var(--muted)}
+.medal-slot.on span{color:var(--fg);font-weight:700}
+.medal-slot.off img{filter:brightness(0) invert(1);opacity:.13}
+
+/* 승급 연출 — 전체 화면 */
+.promo-scrim{position:fixed;inset:0;z-index:50;background:#08090B;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;padding:24px max(24px,env(safe-area-inset-left,0px));overflow:hidden}
+.promo-x{position:absolute;right:16px;top:calc(16px + env(safe-area-inset-top,0px));color:var(--muted);font-size:26px;line-height:1;z-index:2;padding:6px}
+.promo-stage{position:relative;width:min(70vw,300px);height:min(70vw,300px);display:grid;place-items:center;flex:none}
+.promo-flood{position:absolute;inset:-50%;border-radius:50%;opacity:0;transform:scale(.3);
+  transition:opacity .5s ease,transform 1s cubic-bezier(.2,.8,.2,1)}
+.promo-flood.on{opacity:1;transform:scale(1)}
+.promo-medal{position:relative;width:100%;height:100%;opacity:0;transform:scale(.6);
+  transition:opacity .5s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
+.promo-medal.on{opacity:1;transform:scale(1)}
+.promo-text{text-align:center;margin-top:20px;opacity:0;transform:translateY(10px);transition:opacity .4s ease,transform .4s ease}
+.promo-text.on{opacity:1;transform:none}
+.promo-text h2{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.02em}
+.promo-score{color:var(--muted);font-family:var(--num);font-size:15px;margin:0}
+.promo-actions{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;margin-top:26px;opacity:0;transition:opacity .4s ease}
+.promo-actions.on{opacity:1}
 
 .empty{text-align:center;color:var(--muted);font-size:13.5px;padding:34px 18px;border:1px dashed var(--line);border-radius:16px}
 .empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}
@@ -524,7 +557,27 @@ var GRADES=[
  [800,"마스터 3"],[833,"마스터 2"],[866,"마스터 1"],
  [900,"챌린저"]
 ];
-var GRADE_COLOR={"브론즈":"#B08A5A","실버":"#AEB8C2","골드":"#E7C65C","플래티넘":"#7FD8E0","다이아":"#6FA8FF","마스터":"#C792FF","챌린저":"#C6FF00"};
+var FAMILIES=["브론즈","실버","골드","플래티넘","다이아","마스터","챌린저"];
+var FAMILY_MIN={"브론즈":0,"실버":400,"골드":500,"플래티넘":600,"다이아":700,"마스터":800,"챌린저":900};
+/* 메달 디자인 시안 (기획 확정): 배경 그라디언트 a(중심)→b(가장자리), on은 그 위 글자색, ui는 앱 UI 강조색 */
+var TIER_ART={
+ "브론즈":{id:"bronze",a:"#A9705A",b:"#5B3022",on:"#FFFFFF",ui:"#D9A48E"},
+ "실버":{id:"silver",a:"#EEF1F4",b:"#A9B2BC",on:"#14161A",ui:"#D3D9DF"},
+ "골드":{id:"gold",a:"#FBDD78",b:"#DBA61E",on:"#14161A",ui:"#F0C23A"},
+ "플래티넘":{id:"platinum",a:"#3DB3AC",b:"#07504F",on:"#FFFFFF",ui:"#8FDDD6"},
+ "다이아":{id:"diamond",a:"#DCE8FF",b:"#7FA4F2",on:"#14161A",ui:"#8FAEFF"},
+ "마스터":{id:"master",a:"#C02A50",b:"#4E0519",on:"#FFFFFF",ui:"#FF8CA5"},
+ "챌린저":{id:"challenger",a:"#2A3014",b:"#08090B",on:"#C6FF00",ui:"#C6FF00"}
+};
+function tierImg(tier,step,size){
+  return "m/"+TIER_ART[tier].id+"-"+(tier==="챌린저"?1:step)+(size?"-"+size:"")+".webp";
+}
+function tierStep(name){
+  var parts=name.split(" ");
+  return parts[1]?parseInt(parts[1],10):1;
+}
+/* "골드 3로"가 아니라 "골드 3으로" — 3단계만 받침 있는 숫자라 으로가 붙습니다 */
+function ro(name){ return /3$/.test(name) ? "으로" : "로"; }
 function ageFactor(gender,evt,age){
   age=Math.max(18,Math.min(99,Math.round(age)));
   return AGE_FACTOR[gender][evt][age-18];
@@ -573,8 +626,29 @@ function computeTier(){
   var best=win[0];
   return {score:best.score,grade:gradeInfo(best.score),run:best.run,evt:best.evt,baseline:best.baseline,resting:resting};
 }
+/* 지금까지 한 번이라도 찍어본 가장 높은 티어 — 56일 기간 제한 없이 전체 기록에서 계산.
+   메달장은 이 값을 기준으로 채우고, 56일 창 밖으로 밀려나 현재 티어가 내려가도 줄어들지 않습니다. */
+function bestEverTier(){
+  if(!hasTierProfile())return null;
+  var scored=S.runs.map(function(r){return tierScoreOf(r,S.tierGender,S.tierBirthYear)}).filter(function(x){return x});
+  if(!scored.length)return null;
+  var best=scored.reduce(function(a,b){return b.score>a.score?b:a});
+  return gradeInfo(best.score);
+}
+function medalShelf(){
+  var best=bestEverTier();
+  var bestIdx=best?FAMILIES.indexOf(best.family):-1;
+  return '<div class="medalshelf">'+FAMILIES.map(function(f,i){
+    var reached=i<=bestIdx;
+    var sub=reached?esc(f):(FAMILY_MIN[f]+'점');
+    return '<div class="medal-slot'+(reached?' on':' off')+'">'+
+      '<img src="'+tierImg(f,1,"s")+'" alt="'+esc(f)+'" loading="lazy" width="120" height="120">'+
+      '<span>'+sub+'</span></div>';
+  }).join("")+'</div>';
+}
 function trackTier(name){
-  try{ if(window.va) window.va("event",{name:"tier_"+name}); }catch(e){}
+  /* 무료 요금제에는 Vercel Web Analytics의 커스텀 이벤트가 없어서, 가상 페이지뷰로 셉니다. */
+  try{ if(window.va) window.va("pageview",{route:"/event/tier-"+name,path:"/event/tier-"+name}); }catch(e){}
 }
 
 /* ---------- views ---------- */
@@ -593,7 +667,7 @@ function route(){
    방금 띄운 티어 업 시트를 곧바로 덮어써 버립니다. */
 function maybeOpenTierDeepLink(){
   if(((location.hash||"").replace("#",""))!=="tier")return;
-  if(computeTier()){ openSheet(tierDetailSheet()); }
+  if(computeTier()){ openSheet(tierDetailSheet()); initTierMedal(); }
   else{ openSheet(tierStartSheet()); trackTier("start"); }
 }
 function renderWho(){
@@ -637,10 +711,13 @@ function tierCard(){
       '<div class="tc-top"><span class="tc-cta">5km 이상 기록을 넣으면 티어가 나와요</span><span class="tc-chev">&rsaquo;</span></div></button>';
   }
   if(!S.tierResultSeen){S.tierResultSeen=true;save();trackTier("result")}
-  var color=GRADE_COLOR[t.grade.family];
+  var art=TIER_ART[t.grade.family];
+  var color=art.ui;
   var pct=t.grade.next?Math.max(0,Math.min(1,(t.score-t.grade.min)/(t.grade.next[0]-t.grade.min))):1;
   return '<button class="card tiercard" type="button" data-act="openTierDetail">'+
-    '<div class="tc-top"><div><span class="tc-label">예상 티어'+(t.resting?' · 휴식 중':'')+'</span>'+
+    '<div class="tc-top">'+
+    '<img class="tc-medal" src="'+tierImg(t.grade.family,tierStep(t.grade.name),"s")+'" alt="" loading="lazy" width="112" height="112">'+
+    '<div class="tc-main"><span class="tc-label">예상 티어'+(t.resting?' · 휴식 중':'')+'</span>'+
     '<span class="tc-name" style="color:'+color+'">'+esc(t.grade.name)+'</span>'+
     '<span class="tc-score num">'+t.score+'점</span></div><span class="tc-chev">&rsaquo;</span></div>'+
     '<div class="tc-bar"><i style="width:'+Math.round(pct*100)+'%;background:'+color+'"></i></div>'+
@@ -957,7 +1034,10 @@ function openSheet(html){
     '<div class="scrim" data-act="closeSheet"><div class="sheetwrap"><div class="sheet" role="dialog" aria-modal="true">'+
     '<button class="sheet-x" type="button" data-act="closeSheet" aria-label="닫기">&times;</button>'+html+'</div></div></div>';
 }
-function closeSheet(){document.getElementById("modal").innerHTML=""}
+function closeSheet(){
+  document.getElementById("modal").innerHTML="";
+  if(window._tierRaf){cancelAnimationFrame(window._tierRaf);window._tierRaf=null}
+}
 
 function addForm(r){
   r=r||{};
@@ -1106,7 +1186,8 @@ function tierStartSheet(){
 function tierDetailSheet(){
   var t=computeTier();
   if(!t)return tierStartSheet();
-  var color=GRADE_COLOR[t.grade.family];
+  var art=TIER_ART[t.grade.family];
+  var color=art.ui;
   var r=t.run, d=parseD(r.date);
   var body;
   if(t.grade.next){
@@ -1116,16 +1197,25 @@ function tierDetailSheet(){
   }else{
     body='<p>가장 높은 티어예요.</p>';
   }
-  return '<h2 style="color:'+color+'">'+esc(t.grade.name)+(t.resting?' · 휴식 중':'')+'</h2>'+
-  '<p class="meta">예상 티어 · '+t.score+'점</p>'+
-  '<div class="tc-bar" style="margin-bottom:14px"><i style="width:'+(t.grade.next?Math.round(Math.max(0,Math.min(1,(t.score-t.grade.min)/(t.grade.next[0]-t.grade.min)))*100):100)+'%;background:'+color+'"></i></div>'+
+  var nextLine = t.grade.next
+    ? '<p class="hint" style="margin:0 0 14px">'+esc(t.grade.next[1])+'까지 '+(t.grade.next[0]-t.score)+'점</p>'
+    : '';
+  return '<div class="tier-medal-wrap"><canvas id="tierMedalCv" width="520" height="520" aria-hidden="true"></canvas></div>'+
+  '<h2 style="color:'+color+';text-align:center">'+esc(t.grade.name)+(t.resting?' · 휴식 중':'')+'</h2>'+
+  '<p class="meta" style="text-align:center">예상 티어 · '+t.score+'점</p>'+
+  '<div class="tc-bar" style="margin-bottom:8px"><i style="width:'+(t.grade.next?Math.round(Math.max(0,Math.min(1,(t.score-t.grade.min)/(t.grade.next[0]-t.grade.min)))*100):100)+'%;background:'+color+'"></i></div>'+
+  nextLine+
   body+
   '<div style="height:6px"></div>'+
   '<p class="hint" style="margin-bottom:4px">이 티어를 만든 기록</p>'+
   '<div class="tip flat">'+(d.getMonth()+1)+'.'+d.getDate()+' '+esc(r.course||"러닝")+' · '+r.km.toFixed(2)+'km · '+fmtTime(r.sec)+'</div>'+
   '<div style="height:16px"></div>'+
-  '<div class="row2"><button class="btn sm" type="button" data-act="tierShare">카드 공유하기</button>'+
-    '<button class="btn sm ghost" type="button" data-act="tierSaveImage">이미지 저장</button></div>'+
+  '<div class="row2"><button class="btn sm" type="button" data-act="tierShare">색 카드 공유</button>'+
+    '<button class="btn sm ghost" type="button" data-act="tierPhotoPick">사진으로 공유</button></div>'+
+  '<input type="file" accept="image/*" id="tierPhotoInput" hidden>'+
+  '<div style="height:20px"></div>'+
+  '<p class="hint" style="margin-bottom:8px">메달장</p>'+
+  medalShelf()+
   '<div style="height:16px"></div>'+
   '<p class="hint" style="margin-bottom:8px">워치 기록을 자동으로 불러오는 앱을 준비하고 있어요.</p>'+
   '<a class="btn ghost sm" href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener" data-act="tierNotify">나오면 알림 받기</a>'+
@@ -1134,13 +1224,97 @@ function tierDetailSheet(){
   '<details style="margin-top:14px"><summary style="color:var(--muted);font-size:13px;cursor:pointer">이 티어는 어떻게 정하나요?</summary>'+
   '<p class="hint" style="margin-top:8px">나이·성별 기준 기록과 비교해서 매겨요. 기준표는 Alan Jones의 2025년 러닝 나이 보정표(미국 USATF 승인)를 써요. 직접 입력한 기록 기준이라 참고용으로만 봐주세요.</p></details>';
 }
-function tierUpSheet(after,isFirst){
-  var color=GRADE_COLOR[after.grade.family];
-  return '<h2 style="color:'+color+'">'+esc(after.grade.name)+(isFirst?'이에요!':'로 올라갔어요!')+'</h2>'+
-  '<p class="meta">'+after.score+'점</p>'+
-  '<div style="height:10px"></div>'+
-  '<div class="row2"><button class="btn sm" type="button" data-act="tierShare">카드 공유하기</button>'+
-    '<button class="btn ghost sm" type="button" data-act="closeSheet">확인</button></div>';
+/* 티어 상세 시트의 회전 메달 — -spin 스프라이트(5x5, 25프레임)는 이 화면을 열 때만 불러옵니다.
+   포인터를 좌우로 움직이면 따라 돌고, 손을 떼면 정면 프레임(12)으로 돌아옵니다. */
+function initTierMedal(){
+  var t=computeTier();
+  var cv=document.getElementById("tierMedalCv");
+  if(!t||!cv)return;
+  var ctx=cv.getContext("2d");
+  var REST=12, cur=REST, tgt=REST;
+  var img=new Image();
+  var reduced=window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function drawFrame(idx){
+    if(!img.complete||!img.naturalWidth)return;
+    var cols=5, fw=img.naturalWidth/cols, fh=img.naturalHeight/cols;
+    var col=idx%cols, row=Math.floor(idx/cols);
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.drawImage(img,col*fw,row*fh,fw,fh,0,0,cv.width,cv.height);
+  }
+  img.onload=function(){drawFrame(REST)};
+  img.src=tierImg(t.grade.family,tierStep(t.grade.name),"spin");
+  if(reduced)return;
+  function loop(){
+    cur+=(tgt-cur)*0.18;
+    drawFrame(Math.round(((Math.round(cur)%25)+25)%25));
+    window._tierRaf=requestAnimationFrame(loop);
+  }
+  cv.addEventListener("pointermove",function(e){
+    var b=cv.getBoundingClientRect();
+    var rel=(e.clientX-b.left)/b.width;
+    tgt=REST-(rel-0.5)*24;
+  });
+  cv.addEventListener("pointerleave",function(){tgt=REST});
+  loop();
+}
+/* 승급/첫 공개 전체화면 연출 — 사라진 tierUpSheet를 대신합니다 */
+function promoteScreen(after,isFirst){
+  var art=TIER_ART[after.grade.family];
+  return '<div class="promo-scrim" role="dialog" aria-modal="true">'+
+    '<button class="promo-x" type="button" data-act="closeSheet" aria-label="닫기">&times;</button>'+
+    '<div class="promo-stage">'+
+      '<div class="promo-flood" id="promoFlood" style="background:radial-gradient(circle,'+art.a+','+art.b+' 72%)"></div>'+
+      '<canvas class="promo-medal" id="promoCv" width="520" height="520" aria-hidden="true"></canvas>'+
+    '</div>'+
+    '<div class="promo-text" id="promoText"><h2 style="color:'+art.on+'">'+esc(after.grade.name)+(isFirst?'이에요!':ro(after.grade.name)+' 올라갔어요!')+'</h2>'+
+      '<p class="promo-score">'+after.score+'점</p></div>'+
+    '<div class="promo-actions" id="promoActions">'+
+      '<button class="btn sm" type="button" data-act="tierShare">카드 공유하기</button>'+
+      '<button class="btn ghost sm" type="button" data-act="closeSheet">닫기</button>'+
+    '</div>'+
+  '</div>';
+}
+function openPromote(after,isFirst){
+  document.getElementById("modal").innerHTML=promoteScreen(after,isFirst);
+  initPromote(after);
+}
+function initPromote(t){
+  var cv=document.getElementById("promoCv"), ctx=cv.getContext("2d");
+  var flood=document.getElementById("promoFlood"), textEl=document.getElementById("promoText"), actions=document.getElementById("promoActions");
+  var reduced=window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var REST=12;
+  function drawFrame(idx){
+    if(!img.complete||!img.naturalWidth)return;
+    var cols=5, fw=img.naturalWidth/cols, fh=img.naturalHeight/cols;
+    var col=idx%cols, row=Math.floor(idx/cols);
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.drawImage(img,col*fw,row*fh,fw,fh,0,0,cv.width,cv.height);
+  }
+  var img=new Image();
+  if(reduced){
+    img.onload=function(){drawFrame(REST)};
+    img.src=tierImg(t.grade.family,tierStep(t.grade.name),"spin");
+    flood.classList.add("on");cv.classList.add("on");textEl.classList.add("on");actions.classList.add("on");
+    return;
+  }
+  img.onload=function(){
+    flood.classList.add("on");
+    setTimeout(function(){cv.classList.add("on")},100);
+    var start=null, duration=900, spins=1.5;
+    function step(ts){
+      if(!start)start=ts;
+      var p=Math.min(1,(ts-start)/duration);
+      var eased=1-Math.pow(1-p,4);
+      drawFrame(Math.floor(eased*25*spins)%25);
+      if(p<1){window._tierRaf=requestAnimationFrame(step)}
+      else{
+        setTimeout(function(){textEl.classList.add("on")},100);
+        setTimeout(function(){actions.classList.add("on")},280);
+      }
+    }
+    window._tierRaf=requestAnimationFrame(step);
+  };
+  img.src=tierImg(t.grade.family,tierStep(t.grade.name),"spin");
 }
 function maybeShowTierUp(beforeTier){
   var afterTier=computeTier();
@@ -1148,10 +1322,10 @@ function maybeShowTierUp(beforeTier){
   var improved = !beforeTier || gradeRank(afterTier.grade.name)>gradeRank(beforeTier.grade.name);
   if(!S.tierResultSeen){S.tierResultSeen=true;save();trackTier("result")}
   else if(improved){trackTier("up")}
-  if(improved){openSheet(tierUpSheet(afterTier, !beforeTier));return true}
+  if(improved){openPromote(afterTier, !beforeTier);return true}
   return false;
 }
-function wrapCanvasText(ctx,text,x,y,maxWidth,lineHeight){
+function wrapCanvasText(ctx,text,x,y,maxWidth,lineHeight,align){
   var words=text.split(" "), line="", lines=[];
   for(var i=0;i<words.length;i++){
     var test=line?line+" "+words[i]:words[i];
@@ -1159,34 +1333,80 @@ function wrapCanvasText(ctx,text,x,y,maxWidth,lineHeight){
     else line=test;
   }
   if(line)lines.push(line);
-  var startY=y-(lines.length-1)*lineHeight/2;
+  var startY= align==="top" ? y : y-(lines.length-1)*lineHeight/2;
   lines.forEach(function(l,i){ctx.fillText(l,x,startY+i*lineHeight)});
 }
-function drawTierCard(name,score){
+function fitText(ctx,text,maxWidth,maxSize,weight,font){
+  var size=maxSize;
+  ctx.font=weight+" "+size+"px "+font;
+  while(ctx.measureText(text).width>maxWidth && size>28){
+    size-=4;
+    ctx.font=weight+" "+size+"px "+font;
+  }
+  return size;
+}
+function drawCover(ctx,img,x,y,w,h){
+  var ir=img.width/img.height, dr=w/h, sx,sy,sw,sh;
+  if(ir>dr){sh=img.height;sw=sh*dr;sx=(img.width-sw)/2;sy=0}
+  else{sw=img.width;sh=sw/dr;sx=0;sy=(img.height-sh)/2}
+  ctx.drawImage(img,sx,sy,sw,sh,x,y,w,h);
+}
+function loadImg(src){
+  return new Promise(function(resolve){
+    var img=new Image();
+    img.onload=function(){resolve(img)};
+    img.onerror=function(){resolve(null)};
+    img.src=src;
+  });
+}
+/* 공유 카드 — 상단 250px/하단 340px은 글자 없이 비워 인스타 스토리 UI와 안 겹치게 합니다.
+   photoImg가 있으면 사진 카드(갈무리한 러닝 사진 배경 + 작은 메달), 없으면 색 카드(티어 색 배경 + 큰 메달). */
+function drawTierCard(name,score,medalImg,photoImg){
+  var family=name.split(" ")[0];
+  var art=TIER_ART[family];
   var cv=document.createElement("canvas");
   cv.width=1080;cv.height=1920;
   var ctx=cv.getContext("2d");
-  var color=GRADE_COLOR[name.split(" ")[0]]||"#C6FF00";
-  ctx.fillStyle="#101216";ctx.fillRect(0,0,1080,1920);
-  var g=ctx.createRadialGradient(540,760,80,540,760,820);
-  g.addColorStop(0,color+"30");g.addColorStop(1,"#10121600");
-  ctx.fillStyle=g;ctx.fillRect(0,0,1080,1920);
-  ctx.textAlign="center";
-  ctx.fillStyle="#C6FF00";
-  ctx.font="800 50px 'Space Grotesk',sans-serif";
-  ctx.fillText("TRACK.",540,210);
-  ctx.fillStyle=color;
-  ctx.font="900 104px 'Noto Sans KR',sans-serif";
-  ctx.fillText(name,540,860);
-  ctx.fillStyle="#F1F3EE";
-  ctx.font="700 60px 'Space Grotesk',sans-serif";
-  ctx.fillText(score+"점",540,955);
-  ctx.fillStyle="#9298A0";
-  ctx.font="500 34px 'Noto Sans KR',sans-serif";
-  wrapCanvasText(ctx,"많이 뛴 거 말고, 진짜 실력은 몇 티어?",540,1480,860,44);
-  ctx.fillStyle="#F1F3EE";
-  ctx.font="700 32px 'Space Grotesk',sans-serif";
-  ctx.fillText("trackkor.vercel.app",540,1570);
+  /* 위 250px·아래 340px은 글자를 두지 않습니다(인스타 스토리 UI가 가리는 영역) —
+     그래서 헤더는 y=300부터, 본문 글자는 전부 y<=1560에서 끝나게 둡니다. */
+  if(photoImg){
+    drawCover(ctx,photoImg,0,0,1080,1920);
+    var gt=ctx.createLinearGradient(0,0,0,420);
+    gt.addColorStop(0,"rgba(0,0,0,.72)");gt.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=gt;ctx.fillRect(0,0,1080,420);
+    var gb=ctx.createLinearGradient(0,1340,0,1920);
+    gb.addColorStop(0,"rgba(0,0,0,0)");gb.addColorStop(1,"rgba(0,0,0,.82)");
+    ctx.fillStyle=gb;ctx.fillRect(0,1340,1080,580);
+    if(medalImg)ctx.drawImage(medalImg,48,1460,300,300);
+    ctx.textAlign="left";ctx.fillStyle="#C6FF00";
+    ctx.font="800 46px 'Space Grotesk',sans-serif";ctx.fillText("TRACK.",48,310);
+    ctx.textAlign="right";ctx.fillStyle="#F1F3EE";
+    ctx.font="700 28px 'Space Grotesk',sans-serif";ctx.fillText("trackkor.vercel.app",1032,304);
+    ctx.textAlign="right";ctx.fillStyle="#F1F3EE";
+    ctx.font="700 50px 'Space Grotesk',sans-serif";ctx.fillText(score+"점",1032,1460);
+    ctx.textAlign="right";ctx.fillStyle="#F1F3EE";
+    fitText(ctx,name,560,82,"900","'Noto Sans KR',sans-serif");
+    ctx.fillText(name,1032,1540);
+  }else{
+    var g=ctx.createRadialGradient(540,780,60,540,780,760);
+    g.addColorStop(0,art.a);g.addColorStop(1,art.b);
+    ctx.fillStyle=g;ctx.fillRect(0,0,1080,1920);
+    if(medalImg)ctx.drawImage(medalImg,90,340,900,900);
+    ctx.textAlign="left";ctx.fillStyle="#C6FF00";
+    ctx.font="800 46px 'Space Grotesk',sans-serif";ctx.fillText("TRACK.",48,310);
+    ctx.textAlign="right";ctx.fillStyle=art.on;
+    ctx.font="700 28px 'Space Grotesk',sans-serif";ctx.fillText("trackkor.vercel.app",1032,304);
+    ctx.textAlign="right";ctx.fillStyle=art.on;
+    ctx.font="700 50px 'Space Grotesk',sans-serif";ctx.fillText(score+"점",1032,1330);
+    ctx.textAlign="left";ctx.fillStyle=art.on;
+    fitText(ctx,name,640,88,"900","'Noto Sans KR',sans-serif");
+    ctx.fillText(name,48,1420);
+    ctx.textAlign="left";ctx.fillStyle=art.on;
+    ctx.globalAlpha=.72;
+    ctx.font="500 28px 'Noto Sans KR',sans-serif";
+    wrapCanvasText(ctx,"많이 뛴 거 말고, 진짜 실력은 몇 티어?",48,1468,760,36,"top");
+    ctx.globalAlpha=1;
+  }
   return cv;
 }
 function downloadBlob(blob){
@@ -1195,26 +1415,48 @@ function downloadBlob(blob){
   a.href=url;a.download="track-tier.png";document.body.appendChild(a);a.click();
   setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(url)},1200);
 }
+function shareOrSaveBlob(cv,preferShare){
+  cv.toBlob(function(blob){
+    if(!blob)return;
+    var canShareFile = preferShare && navigator.canShare && (function(){
+      try{return navigator.canShare({files:[new File([blob],"a.png",{type:"image/png"})]})}catch(e){return false}
+    })();
+    if(canShareFile){
+      var file=new File([blob],"track-tier.png",{type:"image/png"});
+      navigator.share({files:[file],title:"TRACK 티어",text:"많이 뛴 거 말고, 진짜 실력은 몇 티어?"}).catch(function(err){
+        /* 공유 시트를 취소하면 AbortError가 와요 — 이때는 저장하지 않고 그냥 둡니다 */
+        if(err && err.name!=="AbortError")downloadBlob(blob);
+      });
+    }else{
+      downloadBlob(blob);
+    }
+  },"image/png");
+}
 function tierShareOrSave(preferShare){
   var t=computeTier();
   if(!t)return;
   trackTier("share");
-  var go=function(){
-    var cv=drawTierCard(t.grade.name,t.score);
-    cv.toBlob(function(blob){
-      if(!blob)return;
-      var canShareFile = preferShare && navigator.canShare && (function(){
-        try{return navigator.canShare({files:[new File([blob],"a.png",{type:"image/png"})]})}catch(e){return false}
-      })();
-      if(canShareFile){
-        var file=new File([blob],"track-tier.png",{type:"image/png"});
-        navigator.share({files:[file],title:"TRACK 티어",text:"많이 뛴 거 말고, 진짜 실력은 몇 티어?"}).catch(function(){downloadBlob(blob)});
-      }else{
-        downloadBlob(blob);
-      }
-    },"image/png");
+  var family=t.grade.family, step=tierStep(t.grade.name);
+  var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+  Promise.all([ready, loadImg(tierImg(family,step))]).then(function(res){
+    var cv=drawTierCard(t.grade.name,t.score,res[1],null);
+    shareOrSaveBlob(cv, preferShare!==false);
+  });
+}
+function tierPhotoCard(file){
+  var t=computeTier();
+  if(!t||!file)return;
+  trackTier("share");
+  var family=t.grade.family, step=tierStep(t.grade.name);
+  var reader=new FileReader();
+  reader.onload=function(){
+    Promise.all([loadImg(reader.result), loadImg(tierImg(family,step))]).then(function(res){
+      if(!res[0])return;
+      var cv=drawTierCard(t.grade.name,t.score,res[1],res[0]);
+      shareOrSaveBlob(cv,true);
+    });
   };
-  if(document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
+  reader.readAsDataURL(file);
 }
 
 /* 올릴 기록 고르기 — 랭킹 탭에서 바로 들어오는 입구 */
@@ -1347,7 +1589,7 @@ document.addEventListener("click",function(e){
   if(act==="closeSheet"){ if(e.target===el){closeSheet();if(S.bestMode==="rank")afterRank()} return }
   if(act==="openAdd"){ openSheet(addForm()); return }
   if(act==="openTierStart"){ openSheet(tierStartSheet()); trackTier("start"); return }
-  if(act==="openTierDetail"){ openSheet(tierDetailSheet()); return }
+  if(act==="openTierDetail"){ openSheet(tierDetailSheet()); initTierMedal(); return }
   if(act==="tierSexPick"){
     document.getElementById("tsSex").value=el.getAttribute("data-v");
     var sibs=el.parentElement.querySelectorAll("button");
@@ -1356,7 +1598,7 @@ document.addEventListener("click",function(e){
   }
   if(act==="tierNotify"){ trackTier("signup"); return }
   if(act==="tierShare"){ tierShareOrSave(true); return }
-  if(act==="tierSaveImage"){ tierShareOrSave(false); return }
+  if(act==="tierPhotoPick"){ var tpi=document.getElementById("tierPhotoInput"); if(tpi)tpi.click(); return }
   if(act==="openRace"){ openSheet(raceForm()); return }
   if(act==="openData"){ openSheet(dataSheet()); return }
   if(act==="detail"){ openSheet(detailSheet(el.getAttribute("data-id"))); return }
@@ -1572,6 +1814,10 @@ document.addEventListener("change",function(e){
   }
   if(e.target.id==="courseSelect"){
     switchCourse(e.target.value);
+  }
+  if(e.target.id==="tierPhotoInput"){
+    var tf=e.target.files&&e.target.files[0];
+    if(tf)tierPhotoCard(tf);
   }
 });
 document.addEventListener("input",function(e){
