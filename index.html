@@ -55,13 +55,13 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .banner button{color:var(--brand);font-weight:700;font-size:13px;white-space:nowrap}
 
 /* week ring */
-.week{display:flex;align-items:center;gap:16px}
-.ring{width:86px;height:86px;flex:none;position:relative}
-.ring svg{width:86px;height:86px;transform:rotate(-90deg)}
+.week{display:flex;flex-direction:column;align-items:center}
+.ring{width:176px;height:176px;flex:none;position:relative;margin:4px 0 18px}
+.ring svg{width:176px;height:176px;transform:rotate(-90deg)}
 .ring .inner{position:absolute;inset:0;display:grid;place-items:center;text-align:center;line-height:1.15}
-.ring .inner b{display:block;font-family:var(--num);font-size:19px;font-weight:700}
-.ring .inner span{font-size:10px;color:var(--muted)}
-.bars{flex:1;display:flex;gap:6px;height:86px;align-items:flex-end;min-width:0}
+.ring .inner b{display:block;font-family:var(--num);font-size:40px;font-weight:800;letter-spacing:-.02em}
+.ring .inner span{font-size:13px;color:var(--muted)}
+.bars{width:100%;display:flex;gap:6px;height:64px;align-items:flex-end;min-width:0}
 .bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
 .bar i{width:100%;min-height:3px;background:var(--surface-2);border-radius:4px 4px 2px 2px;transition:height .4s ease}
 .bar.on i{background:var(--brand)}
@@ -520,7 +520,7 @@ function renderHome(){
   var now=new Date(), ws=weekStart(now), we=addD(ws,6);
   var wk=S.runs.filter(function(r){return inRange(r,ws,we)});
   var km=sumKm(wk), goal=S.goal||25, pct=Math.min(1,goal?km/goal:0);
-  var C=2*Math.PI*33;
+  var C=2*Math.PI*76;
   var days=[0,1,2,3,4,5,6].map(function(i){
     var d=addD(ws,i), k=sumKm(S.runs.filter(function(r){return r.date===iso(d)}));
     return {label:DOW[d.getDay()],km:k,today:iso(d)===todayISO()};
@@ -539,9 +539,9 @@ function renderHome(){
       : '이번 주 목표를 <b class="num">'+Math.abs(left).toFixed(1)+'km</b> 넘겼어요')+'</p>'+
 
   '<div class="card"><h3>이번 주 러닝</h3><div class="week">'+
-    '<div class="ring"><svg viewBox="0 0 86 86" aria-hidden="true">'+
-      '<circle cx="43" cy="43" r="33" fill="none" stroke="var(--surface-2)" stroke-width="9"/>'+
-      '<circle cx="43" cy="43" r="33" fill="none" stroke="var(--brand)" stroke-width="9" stroke-linecap="round" stroke-dasharray="'+(C*pct).toFixed(1)+' '+C.toFixed(1)+'"/>'+
+    '<div class="ring"><svg viewBox="0 0 176 176" aria-hidden="true">'+
+      '<circle cx="88" cy="88" r="76" fill="none" stroke="rgba(198,255,0,.16)" stroke-width="14"/>'+
+      (pct>0?'<circle cx="88" cy="88" r="76" fill="none" stroke="var(--brand)" stroke-width="14" stroke-linecap="round" stroke-dasharray="'+(C*pct).toFixed(1)+' '+C.toFixed(1)+'"/>':'')+
     '</svg><div class="inner"><div><b>'+km.toFixed(1)+'</b><span>/ '+goal+'km</span></div></div></div>'+
     '<div class="bars">'+days.map(function(d){
       return '<div class="bar'+(d.km>0?' on':'')+(d.today?' today':'')+'">'+
