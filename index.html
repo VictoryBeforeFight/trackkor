@@ -149,7 +149,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
    JS가 넣는 값보다 한 박자 늦게 따라와서 어긋나므로 여기엔 자리만 잡아둡니다(실제 위치·크기·색은 JS가 정함). */
 .promo-flood{position:absolute;z-index:0;pointer-events:none}
 .promo-medal{position:relative;z-index:1;width:100%;height:100%}
-.promo-reveal{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;opacity:0}
+.promo-reveal{position:relative;z-index:1;width:100%;display:flex;flex-direction:column;align-items:center;opacity:0}
 .promo-text{text-align:center;margin-top:20px}
 .promo-text h2{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.02em}
 .promo-score{color:var(--muted);font-family:var(--num);font-size:15px;margin:0}
@@ -1301,14 +1301,18 @@ function playTierUp(medal,flood,reveal,turn,still,family,calm){
   function part(ms,a,b){return Math.max(0,Math.min(1,(ms-a)/(b-a)))}
   function ease(v,p){return 1-Math.pow(1-v,p)}
   function set(ms){
-    drawTurn(medal,turn,still,1440*Math.pow(1-part(ms,0,3000),3));
-    medal.style.transform="scale("+(.7+.3*ease(part(ms,0,2600),2))+")";
+    var left=1440*Math.pow(1-part(ms,0,3000),3), size="scale("+(.7+.3*ease(part(ms,0,2600),2))+")";
+    /* turn 스프라이트가 없으면(늦거나 실패) drawTurn 대신 정지 메달을 CSS rotateY로 같은 궤적으로 돌립니다 */
+    if(turn)drawTurn(medal,turn,still,left);
+    medal.style.transform=turn?size:"perspective(900px) "+size+" rotateY("+(-left)+"deg)";
     medal.style.filter=ms<1300?"brightness("+(.08+.92*ease(part(ms,0,1300),2))+")":"none";
     flood.style.transform="scale("+ease(part(ms,1000,3600),1.8)+")";
     var v=ease(part(ms,2500,3100),3);
     reveal.style.opacity=v;reveal.style.transform="translateY("+(1-v)*20+"px)";reveal.style.pointerEvents=v>.5?"":"none";
     if(ms>=3600)flood.parentElement.style.background=art.b;
   }
+  /* turn이 없을 때 set()은 drawTurn을 건너뛰므로, 캔버스에 정지 메달을 미리 그려 둡니다(움직임 줄이기 포함) */
+  if(!turn){var sx=medal.getContext("2d");sx.clearRect(0,0,medal.width,medal.height);sx.drawImage(still,0,0,medal.width,medal.height)}
   if(calm){set(1e4);return function(){}}
   var id,t0=null;
   set(0);
@@ -1326,7 +1330,7 @@ function promoteScreen(after,isFirst){
     '<div class="promo-flood" id="promoFlood"></div>'+
     '<button class="promo-x" type="button" data-act="closeSheet" aria-label="닫기">&times;</button>'+
     '<div class="promo-stage">'+
-      '<canvas class="promo-medal" id="promoCv" width="520" height="520" aria-hidden="true"></canvas>'+
+      '<canvas class="promo-medal" id="promoCv" width="840" height="840" aria-hidden="true"></canvas>'+
     '</div>'+
     '<div class="promo-reveal" id="promoReveal">'+
       '<div class="promo-text" id="promoText"><h2 style="color:'+art.on+'">'+esc(after.grade.name)+(isFirst?eyo(after.grade.name)+'!':ro(after.grade.name)+' 올라갔어요!')+'</h2>'+
@@ -1348,33 +1352,47 @@ function initPromote(t){
   var flood=document.getElementById("promoFlood"), reveal=document.getElementById("promoReveal");
   var reduced=window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var family=t.grade.family, step=tierStep(t.grade.name);
-  /* 이름·점수·버튼은 turn 이미지가 못 오더라도, 2.2초 안에 안 오더라도 반드시 나와야 합니다.
-     늦게 도착해도 그 뒤엔 다시 재생하지 않습니다(settled로 한 번만 정합니다). */
-  var settled=false;
-  function showFallback(stillImg){
-    if(settled)return; settled=true;
-    if(stillImg){
-      var ctx=cv.getContext("2d");
-      ctx.clearRect(0,0,cv.width,cv.height);
-      ctx.drawImage(stillImg,0,0,stillImg.naturalWidth,stillImg.naturalHeight,0,0,cv.width,cv.height);
-    }
-    cv.style.transform="none";cv.style.filter="none";
+  /* turn(회전 스프라이트)과 still(정지 메달)을 따로 기다립니다 — 둘을 묶어서 기다리면 still이 먼저 와도
+     turn이 늦을 때 메달 자리가 통째로 비게 됩니다. still만 와도 연출을 시작할 수 있고, turn은
+     still 도착 후 1.5초만 더 기다렸다가 없으면 포기합니다(이후엔 playTierUp이 still을 CSS로 돌립니다).
+     still조차 3초 안에 안 오면 이름·버튼부터 보여주고, 메달은 오는 대로 그립니다. */
+  var started=false, closed=false, still=null, turn=null, stop=null, timers=[];
+  window._tierStop=function(){
+    closed=true;
+    timers.forEach(function(id){clearTimeout(id)});
+    if(stop)stop();
+  };
+  function drawStill(){
+    var ctx=cv.getContext("2d");
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.drawImage(still,0,0,cv.width,cv.height);
+  }
+  function start(){
+    if(started||closed||!still)return;
+    started=true;
+    timers.forEach(function(id){clearTimeout(id)});
+    stop=playTierUp(cv,flood,reveal,turn,still,family,reduced);
+  }
+  loadImg(tierImg(family,step)).then(function(im){
+    if(closed||!im)return;
+    still=im;
+    if(started){drawStill();return} /* 이름/버튼부터 보여준 뒤 뒤늦게 도착 - 애니메이션 없이 그려만 둠 */
+    if(reduced||turn===false||turn){start();return} /* 움직임 줄이기거나 turn 결과가 이미 나와 있으면 바로 시작 */
+    drawStill();cv.style.transform="scale(.7)";cv.style.filter="brightness(.08)";
+    timers.push(setTimeout(start,1500)); /* turn을 1.5초만 더 기다림 */
+  });
+  if(!reduced)loadImg(tierImg(family,step,"turn")).then(function(im){
+    if(!im){turn=false;start();return} /* turn 실패 - still만으로라도 시작 */
+    var decoded = im.decode ? im.decode()["catch"](function(){}) : Promise.resolve();
+    decoded.then(function(){if(!started){turn=im;start()}});
+  });
+  timers.push(setTimeout(function(){
+    if(started||closed||still)return; /* still조차 3초 안에 안 옴 - 이름/버튼부터 노출 */
+    started=true;
     flood.style.display="none";
     flood.parentElement.style.background=TIER_ART[family].b;
     reveal.style.opacity="1";reveal.style.transform="none";reveal.style.pointerEvents="";
-  }
-  var safety=setTimeout(function(){showFallback(null)},2200);
-  Promise.all([loadImg(tierImg(family,step,"turn")),loadImg(tierImg(family,step))]).then(function(res){
-    var turn=res[0], still=res[1];
-    if(!turn||!still){clearTimeout(safety);showFallback(still);return}
-    var decoded = turn.decode ? turn.decode()["catch"](function(){}) : Promise.resolve();
-    decoded.then(function(){
-      clearTimeout(safety);
-      if(settled)return;
-      settled=true;
-      window._tierStop=playTierUp(cv,flood,reveal,turn,still,family,reduced);
-    });
-  });
+  },3000));
 }
 function maybeShowTierUp(beforeTier){
   var afterTier=computeTier();
