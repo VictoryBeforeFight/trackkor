@@ -3,7 +3,7 @@
 러닝 기록 앱 TRACK의 MVP 웹앱. 1인 개발.
 
 ## 브랜드
-- 이름: TRACK / 인스타: @mytrack_official
+- 이름: TRACK / 인스타: @track.kr_official (운영 중, https://www.instagram.com/track.kr_official/)
 - 컬러: 형광 초록 #C6FF00 + 차콜 #14161A
 - 주황 계열 금지 (스트라바가 사용 중)
 - 톤: 짧고 힘 있는 해요체. 러너 친구가 말해주는 느낌
