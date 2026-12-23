@@ -1,50 +1,96 @@
 /* TRACK 오프라인 캐시.
-   페이지(HTML)는 네트워크 우선 — 배포하면 바로 반영되게.
-   오프라인일 때만 캐시로 대체. 아이콘·manifest처럼 거의 안 바뀌는
-   파일만 캐시 우선. Supabase 호출은 캐시 대상 아님. */
-var CACHE = "track-shell-v2";
+   index.html은 먼저 와 있는 사본을 바로 보여주고(앱이 느린 통신에서도 바로 열림),
+   뒤에서 새 버전을 받아 캐시에 반영 — 다음 실행부터 반영됩니다(stale-while-revalidate).
+   다른 HTML(courses/privacy/terms)은 그대로 네트워크 우선.
+   m/ 메달 이미지는 안 바뀌니 캐시 우선, 미리 받지 않고 처음 쓸 때 저장.
+   Pretendard 글꼴(cdn.jsdelivr.net, CSS+폰트 파일)도 캐시. Supabase 등 그 외 외부 요청은 그대로 통과. */
+var SHELL_CACHE = "track-shell-v3";
+var IMG_CACHE = "track-img-v1";
+var FONT_CACHE = "track-font-v1";
+var ALL_CACHES = [SHELL_CACHE, IMG_CACHE, FONT_CACHE];
 var SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 var STATIC = ["./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", function(e){
-  e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(SHELL); }));
+  e.waitUntil(caches.open(SHELL_CACHE).then(function(c){ return c.addAll(SHELL); }));
   self.skipWaiting();
 });
 
 self.addEventListener("activate", function(e){
   e.waitUntil(
     caches.keys().then(function(keys){
-      return Promise.all(keys.filter(function(k){ return k!==CACHE; }).map(function(k){ return caches.delete(k); }));
+      return Promise.all(keys.filter(function(k){ return ALL_CACHES.indexOf(k)===-1; }).map(function(k){ return caches.delete(k); }));
     })
   );
   self.clients.claim();
 });
 
+/* 캐시가 있으면 바로 그걸 주고, 동시에 네트워크에서 새로 받아 캐시를 갱신(다음 실행에 반영).
+   캐시가 없으면 네트워크 응답을 기다렸다가 주고 캐시에 저장. */
+function staleWhileRevalidate(req, cacheName){
+  return caches.open(cacheName).then(function(c){
+    return c.match(req).then(function(hit){
+      var update = fetch(req).then(function(res){
+        if(res && res.ok) c.put(req, res.clone());
+        return res;
+      }).catch(function(){ return hit; });
+      return hit ? (hit) : update;
+    });
+  });
+}
+
+/* 캐시에 있으면 그걸로 끝. 없을 때만 네트워크에서 받아 캐시에 저장 (바뀌지 않는 파일용). */
+function cacheFirst(req, cacheName){
+  return caches.open(cacheName).then(function(c){
+    return c.match(req).then(function(hit){
+      if(hit) return hit;
+      return fetch(req).then(function(res){
+        if(res && res.ok) c.put(req, res.clone());
+        return res;
+      });
+    });
+  });
+}
+
 self.addEventListener("fetch", function(e){
   var req = e.request;
+  if(req.method !== "GET") return;
   var url = new URL(req.url);
-  if(url.origin !== location.origin) return; // Supabase 등 외부 요청은 그대로 통과
 
-  var isStatic = STATIC.some(function(p){ return url.pathname.endsWith(p.replace("./","/")); });
+  if(url.origin !== location.origin){
+    if(url.hostname === "cdn.jsdelivr.net"){
+      e.respondWith(cacheFirst(req, FONT_CACHE));
+    }
+    return; // Supabase 등 그 외 외부 요청은 그대로 통과
+  }
 
-  if(isStatic){
+  if(url.pathname.indexOf("/m/") !== -1){
+    e.respondWith(cacheFirst(req, IMG_CACHE));
+    return;
+  }
+
+  var isIndex = /\/(index\.html)?$/.test(url.pathname);
+  if(isIndex){
     e.respondWith(
-      caches.match(req).then(function(hit){
-        return hit || fetch(req).then(function(res){
-          var copy = res.clone();
-          caches.open(CACHE).then(function(c){ c.put(req, copy); });
-          return res;
-        });
+      staleWhileRevalidate(req, SHELL_CACHE).then(function(res){
+        return res || caches.match("./index.html");
       })
     );
     return;
   }
 
-  // HTML 등 그 외 요청: 네트워크 우선, 실패하면(오프라인) 캐시로 대체
+  var isStatic = STATIC.some(function(p){ return url.pathname.endsWith(p.replace("./","/")); });
+  if(isStatic){
+    e.respondWith(cacheFirst(req, SHELL_CACHE));
+    return;
+  }
+
+  // 그 외 HTML(courses.html, privacy.html, terms.html 등): 기존처럼 네트워크 우선,
+  // 실패하면(오프라인) 캐시로 대체
   e.respondWith(
     fetch(req).then(function(res){
       var copy = res.clone();
-      caches.open(CACHE).then(function(c){ c.put(req, copy); });
+      caches.open(SHELL_CACHE).then(function(c){ c.put(req, copy); });
       return res;
     }).catch(function(){
       return caches.match(req).then(function(hit){ return hit || caches.match("./index.html"); });

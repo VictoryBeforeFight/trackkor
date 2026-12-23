@@ -20,9 +20,9 @@
 <meta name="apple-mobile-web-app-title" content="TRACK">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"></noscript>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script>
 <script defer src="/_vercel/insights/script.js"></script>
 <style>
@@ -31,14 +31,17 @@
   --bg:#101216; --surface:#191C21; --surface-2:#21252B; --line:#2B3037;
   --fg:#F1F3EE; --muted:#9298A0; --faint:#8B939D;
   --brand:#C6FF00; --ink:#14161A; --warn:#FFB340; --good:#7BE38B;
-  --num:"Space Grotesk","Noto Sans KR",system-ui,sans-serif;
-  --kr:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
+  --num:"Pretendard Variable","Apple SD Gothic Neo",system-ui,sans-serif;
+  --kr:"Pretendard Variable",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--kr);line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
+body.scroll-locked{position:fixed;left:0;right:0;width:100%;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:none}
+button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:active,a.btn:active,.tabs a:active{opacity:.7}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
 .num{font-family:var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 
@@ -53,7 +56,7 @@ button{cursor:pointer;background:none;border:none}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 .logo{font-family:var(--num);font-weight:700;font-size:19px;letter-spacing:.06em}
 .logo b{color:var(--brand)}
-.who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);min-height:44px}
 .avatar{width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--fg)}
 
 h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
@@ -80,16 +83,16 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .bar i{width:100%;min-height:3px;background:var(--surface-2);border-radius:4px 4px 2px 2px;transition:height .4s ease}
 .bar.on i{background:var(--brand)}
 .bar.today span{color:var(--brand)}
-.bar span{font-size:10px;color:var(--faint)}
+.bar span{font-size:11px;color:var(--faint)}
 
 .goalrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.goalrow input{width:62px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;text-align:right;font-family:var(--num)}
+.goalrow input{width:62px;height:44px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;text-align:right;font-family:var(--num);font-size:16px}
 
 /* stat row */
 .stats{display:flex;justify-content:space-between;gap:8px}
 .stat{flex:1;min-width:0}
 .stat b{display:block;font-family:var(--num);font-size:19px;font-weight:700}
-.stat span{font-size:10.5px;color:var(--muted)}
+.stat span{font-size:11px;color:var(--muted)}
 
 /* insight */
 .tip{background:var(--surface-2);border-left:3px solid var(--brand);border-radius:10px;padding:11px 13px;font-size:13.5px;margin-top:10px}
@@ -99,18 +102,19 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* run list */
 .runs{display:flex;flex-direction:column;gap:8px}
 .run{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border-radius:14px;padding:12px 14px}
-.run:hover{background:var(--surface-2)}
+.run:active{background:var(--surface-2)}
+@media(hover:hover){.run:hover{background:var(--surface-2)}}
 .run .d{flex:none;width:40px;text-align:center}
 .run .d b{display:block;font-family:var(--num);font-size:16px;font-weight:700;line-height:1.1}
-.run .d span{font-size:9.5px;color:var(--faint)}
+.run .d span{font-size:11px;color:var(--faint)}
 .run .m{flex:1;min-width:0}
 .run .m b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .run .m span{font-size:11.5px;color:var(--muted)}
 .run .k{flex:none;text-align:right}
 .run .k b{display:block;font-family:var(--num);font-size:16px;font-weight:700}
-.run .k span{font-size:10.5px;color:var(--muted)}
-.pb{display:inline-block;background:var(--brand);color:var(--ink);font-size:9.5px;font-weight:900;padding:1px 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
-.up{display:inline-block;border:1px solid var(--line);color:var(--muted);font-size:9.5px;font-weight:700;padding:0 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
+.run .k span{font-size:11px;color:var(--muted)}
+.pb{display:inline-block;background:var(--brand);color:var(--ink);font-size:11px;font-weight:900;padding:1px 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
+.up{display:inline-block;border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700;padding:0 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
 
 .tiercard{display:block;width:100%;text-align:left;cursor:pointer}
 .tiercard .tc-top{display:flex;align-items:center;gap:12px}
@@ -135,7 +139,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .medal-slot{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
 .medal-slot img{width:100%;max-width:60px;height:auto;aspect-ratio:1/1;object-fit:contain}
 .medal-slot b{font-size:11px;font-weight:700;color:var(--muted)}
-.medal-slot span{font-size:9.5px;color:var(--muted)}
+.medal-slot span{font-size:11px;color:var(--muted)}
 .medal-slot.on b{color:var(--fg)}
 .medal-slot.on span{color:var(--fg);font-weight:700}
 .medal-slot.off img{filter:brightness(0) invert(1);opacity:.13}
@@ -143,7 +147,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* 승급 연출 — 전체 화면 */
 .promo-scrim{position:fixed;inset:0;z-index:50;background:#08090B;display:flex;flex-direction:column;
   align-items:center;justify-content:center;padding:24px max(24px,env(safe-area-inset-left,0px));overflow:hidden}
-.promo-x{position:absolute;right:16px;top:calc(16px + env(safe-area-inset-top,0px));color:var(--muted);font-size:26px;line-height:1;z-index:2;padding:6px}
+.promo-x{position:absolute;right:7px;top:calc(7px + env(safe-area-inset-top,0px));color:var(--muted);font-size:26px;line-height:1;z-index:2;padding:9px}
 .promo-stage{position:relative;z-index:1;width:min(70vw,300px);height:min(70vw,300px);display:grid;place-items:center;flex:none}
 /* playTierUp/showFallback이 매 프레임 style을 직접 바꿉니다 — transition이나 .on 같은 CSS 전환을 두면
    JS가 넣는 값보다 한 박자 늦게 따라와서 어긋나므로 여기엔 자리만 잡아둡니다(실제 위치·크기·색은 JS가 정함). */
@@ -171,7 +175,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* form */
 .field{margin-bottom:12px}
 .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
-.field input,.field select,.field textarea{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px}
+.field input,.field select,.field textarea{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px;font-size:16px}
 .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--brand);outline:none}
 .field textarea{resize:vertical;min-height:62px}
 .field .hint{font-size:11.5px;color:var(--faint);margin-top:5px}
@@ -184,7 +188,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* segmented */
 .seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}
 .seg::-webkit-scrollbar{display:none}
-.seg button{flex:none;padding:6px 13px;border-radius:99px;background:var(--surface-2);color:var(--muted);font-size:12.5px;font-weight:700}
+.seg button{flex:none;padding:6px 13px;border-radius:99px;background:var(--surface-2);color:var(--muted);font-size:12.5px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 .seg button[aria-pressed="true"]{background:var(--brand);color:var(--ink)}
 
 /* rank */
@@ -194,7 +198,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .rank li b.n{font-family:var(--num);color:var(--brand);font-weight:700;min-width:18px}
 .rank li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rank li .tm{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700}
-.rank li .dt{font-size:10.5px;color:var(--faint);margin-left:6px}
+.rank li .dt{font-size:11px;color:var(--faint);margin-left:6px}
 .rank li.best{background:var(--brand);color:var(--ink)}
 .rank li.best b.n,.rank li.best .dt{color:var(--ink);opacity:.75}
 .rank li.me{box-shadow:inset 0 0 0 1.5px var(--brand)}
@@ -214,24 +218,25 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .dday{flex:none;font-family:var(--num);font-weight:700;font-size:13px;background:var(--brand);color:var(--ink);padding:4px 11px;border-radius:99px}
 .dday.past{background:var(--surface-2);color:var(--muted)}
 .xbtn{flex:none;color:var(--faint);font-size:17px;padding:2px 6px;line-height:1}
-.xbtn:hover{color:var(--warn)}
+.xbtn:active{color:var(--warn)}
+@media(hover:hover){.xbtn:hover{color:var(--warn)}}
 
 /* sheet */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end;justify-content:center}
 .sheet{width:100%;max-width:460px;background:var(--surface);border-radius:22px 22px 0 0;
   padding:20px max(18px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px));
-  max-height:88vh;overflow-y:auto;animation:up .22s ease}
+  max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;animation:up .22s ease}
 @keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}
 .sheet h2{margin:0 0 4px;font-size:20px;font-weight:900;letter-spacing:-.02em}
 .sheet .meta{color:var(--muted);font-size:12.5px;margin:0 0 16px}
-.sheet-x{position:absolute;right:18px;top:16px;color:var(--muted);font-size:20px;line-height:1}
-.sheetwrap{position:relative}
+.sheet-x{position:absolute;right:8px;top:6px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px;line-height:1}
+.sheetwrap{position:relative;width:100%;max-width:460px}
 
 /* tab bar */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#0B0D10;border-top:1px solid var(--line);
   display:flex;justify-content:space-around;
   padding:9px max(10px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px))}
-.tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--faint);text-decoration:none;padding:2px 10px;flex:1}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--faint);text-decoration:none;padding:2px 10px;flex:1}
 .tabs a[aria-current="page"]{color:var(--brand)}
 .tabs svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
@@ -245,7 +250,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
     <button class="who" type="button" data-act="openWho"><span id="whoName">로그인</span><span class="avatar" id="whoAv"></span></button>
   </header>
   <main id="view"></main>
-  <p class="foot" id="foot">TRACK MVP · 기록은 이 브라우저에 저장돼요<br>랭킹에 올린 기록만 서버에 보관돼요</p>
+  <p class="foot" id="foot">기록은 이 브라우저에 저장돼요<br>랭킹에 올린 기록만 서버에 보관돼요</p>
 </div>
 
 <nav class="tabs" id="tabs"></nav>
@@ -1035,15 +1040,35 @@ function renderRace(){
 }
 
 /* ---------- modals ---------- */
+/* 시트/승급 화면이 떠 있는 동안 뒤 화면 스크롤을 잠급니다 — 아이폰 사파리는 overflow:hidden만으론
+   안 막히므로 body를 position:fixed로 고정하고, 닫으면 원래 스크롤 위치로 되돌립니다. */
+function lockScroll(){
+  if(document.body.classList.contains("scroll-locked"))return;
+  var y=window.scrollY||window.pageYOffset||0;
+  document.body.style.top="-"+y+"px";
+  document.body.classList.add("scroll-locked");
+  document.body.dataset.scrollY=y;
+}
+function unlockScroll(){
+  if(!document.body.classList.contains("scroll-locked"))return;
+  var y=+(document.body.dataset.scrollY||0);
+  document.body.classList.remove("scroll-locked");
+  document.body.style.top="";
+  /* position:fixed를 막 떼어낸 직후라 문서 높이가 아직 다시 안 늘어난 상태라, 바로 scrollTo를 부르면
+     브라우저가 0으로 잘라버려요 — 한 프레임 미뤄서 레이아웃이 다시 잡힌 뒤에 복원합니다 */
+  requestAnimationFrame(function(){window.scrollTo(0,y)});
+}
 function openSheet(html){
   document.getElementById("modal").innerHTML=
     '<div class="scrim" data-act="closeSheet"><div class="sheetwrap"><div class="sheet" role="dialog" aria-modal="true">'+
     '<button class="sheet-x" type="button" data-act="closeSheet" aria-label="닫기">&times;</button>'+html+'</div></div></div>';
+  lockScroll();
 }
 function closeSheet(){
   document.getElementById("modal").innerHTML="";
   if(window._tierRaf){cancelAnimationFrame(window._tierRaf);window._tierRaf=null}
   if(window._tierStop){window._tierStop();window._tierStop=null}
+  unlockScroll();
 }
 
 function addForm(r){
@@ -1251,17 +1276,25 @@ function initTierMedal(){
   img.onload=function(){drawFrame(REST)};
   img.src=tierImg(t.grade.family,tierStep(t.grade.name),"spin");
   if(reduced)return;
+  /* 다 멈출 때까지(목표 각도에 거의 닿을 때까지)만 매 프레임 다시 그리고, 그 다음엔 rAF를 멈춥니다.
+     손가락/마우스가 다시 움직이면(wake) 다시 깨웁니다 — 안 만지는 동안 계속 돌 이유가 없어서요. */
   function loop(){
     cur+=(tgt-cur)*0.18;
     drawFrame(Math.round(((Math.round(cur)%25)+25)%25));
-    window._tierRaf=requestAnimationFrame(loop);
+    if(Math.abs(tgt-cur)>0.05){
+      window._tierRaf=requestAnimationFrame(loop);
+    }else{
+      cur=tgt;window._tierRaf=null;
+    }
   }
+  function wake(){if(!window._tierRaf)loop()}
   cv.addEventListener("pointermove",function(e){
     var b=cv.getBoundingClientRect();
     var rel=(e.clientX-b.left)/b.width;
     tgt=REST-(rel-0.5)*24;
+    wake();
   });
-  cv.addEventListener("pointerleave",function(){tgt=REST});
+  cv.addEventListener("pointerleave",function(){tgt=REST;wake()});
   loop();
 }
 /* 승급 회전. -turn 이미지: 8×8칸에 63장, 정면까지 남은 각도 순서.
@@ -1345,6 +1378,7 @@ function promoteScreen(after,isFirst){
 function openPromote(after,isFirst){
   document.getElementById("modal").innerHTML=promoteScreen(after,isFirst);
   initPromote(after);
+  lockScroll();
 }
 function initPromote(t){
   if(window._tierStop){window._tierStop();window._tierStop=null} /* 전 승급 장면이 안 닫힌 채 또 열리는 걸 대비 */
@@ -1449,13 +1483,13 @@ function drawTierCard(name,score,medalImg,photoImg){
   }
   ctx.restore();
   ctx.fillStyle=on;ctx.textAlign="left";
-  ctx.font="700 52px 'Space Grotesk',sans-serif";ctx.fillText("TRACK.",72,302);
-  ctx.textAlign="right";ctx.font="500 34px 'Space Grotesk',sans-serif";ctx.fillText("trackkor.vercel.app",W-72,300);
+  ctx.font="700 52px 'Pretendard Variable',sans-serif";ctx.fillText("TRACK.",72,302);
+  ctx.textAlign="right";ctx.font="500 34px 'Pretendard Variable',sans-serif";ctx.fillText("trackkor.vercel.app",W-72,300);
   var fs=190;ctx.textAlign="left";if("letterSpacing" in ctx)ctx.letterSpacing="-9px";
-  do{ctx.font="700 "+fs+"px 'Noto Sans KR',sans-serif";fs-=6}while(ctx.measureText(name).width>640);
+  do{ctx.font="700 "+fs+"px 'Pretendard Variable',sans-serif";fs-=6}while(ctx.measureText(name).width>640);
   ctx.fillText(name,64,1486);if("letterSpacing" in ctx)ctx.letterSpacing="0px";
-  ctx.textAlign="right";ctx.font="500 84px 'Space Grotesk','Noto Sans KR',sans-serif";ctx.fillText(score+"점",W-72,1486);
-  ctx.textAlign="left";ctx.font="500 38px 'Noto Sans KR',sans-serif";ctx.fillText("많이 뛴 거 말고, 진짜 실력은 몇 티어?",72,1566);
+  ctx.textAlign="right";ctx.font="500 84px 'Pretendard Variable',sans-serif";ctx.fillText(score+"점",W-72,1486);
+  ctx.textAlign="left";ctx.font="500 38px 'Pretendard Variable',sans-serif";ctx.fillText("많이 뛴 거 말고, 진짜 실력은 몇 티어?",72,1566);
   return cv;
 }
 function downloadBlob(blob){
@@ -1487,10 +1521,10 @@ function shareOrSaveBlob(cv,preferShare){
 function loadCardFonts(nameAndScore,tagline){
   if(!document.fonts||!document.fonts.load)return Promise.resolve();
   return Promise.all([
-    document.fonts.load("700 80px 'Noto Sans KR'",nameAndScore),
-    document.fonts.load("500 38px 'Noto Sans KR'",tagline),
-    document.fonts.load("700 52px 'Space Grotesk'"),
-    document.fonts.load("500 34px 'Space Grotesk'")
+    document.fonts.load("700 80px 'Pretendard Variable'",nameAndScore),
+    document.fonts.load("500 38px 'Pretendard Variable'",tagline),
+    document.fonts.load("700 52px 'Pretendard Variable'"),
+    document.fonts.load("500 34px 'Pretendard Variable'")
   ]).catch(function(){});
 }
 function photoUnreadableSheet(){
