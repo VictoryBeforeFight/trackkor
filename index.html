@@ -296,7 +296,6 @@ function sbHead(useToken){
 }
 function sbErr(j){
   var m=(j&&(j.message||j.error_description||j.msg))||"";
-  if(/records_image_hash_uniq/.test(m))   return "이미 올린 캡처예요.";
   if(/records_local_run_uniq/.test(m))    return "이미 랭킹에 올린 기록이에요.";
   if(/profiles_nickname_key/.test(m))     return "이미 쓰고 있는 닉네임이에요.";
   if(/profiles_nickname_check/.test(m))   return "닉네임은 한글·영문·숫자 2~12자로 해주세요.";
@@ -412,53 +411,10 @@ function sendMagicLink(email){
   }).then(sbJson);
 }
 
-/* --- 캡처 업로드 --- */
-function sha256Hex(buf){
-  return crypto.subtle.digest("SHA-256",buf).then(function(d){
-    return Array.prototype.map.call(new Uint8Array(d),function(b){
-      return ("0"+b.toString(16)).slice(-2)}).join("");
-  });
-}
-function compress(file){
-  return new Promise(function(res){
-    var img=new Image(), u=URL.createObjectURL(file);
-    img.onload=function(){
-      var m=1200,w=img.width,h=img.height;
-      if(Math.max(w,h)>m){var s=m/Math.max(w,h);w=Math.round(w*s);h=Math.round(h*s)}
-      var c=document.createElement("canvas");c.width=w;c.height=h;
-      c.getContext("2d").drawImage(img,0,0,w,h);
-      URL.revokeObjectURL(u);
-      if(c.toBlob)c.toBlob(function(b){res(b||file)},"image/jpeg",0.72);
-      else res(file);
-    };
-    img.onerror=function(){URL.revokeObjectURL(u);res(file)};
-    img.src=u;
-  });
-}
-function uploadCapture(file){
-  var hash=null;
-  return file.arrayBuffer().then(sha256Hex).then(function(hx){
-    hash=hx;return compress(file);
-  }).then(function(blob){
-    var path=A.uid+"/"+hash+".jpg";
-    return fetch(sbUrl("/storage/v1/object/captures/"+path),{
-      method:"POST",
-      headers:{apikey:SB_KEY,Authorization:"Bearer "+A.token,
-               "Content-Type":"image/jpeg","x-upsert":"true"},
-      body:blob
-    }).then(function(r){
-      if(!r.ok && r.status!==409) throw new Error("캡처 업로드에 실패했어요. 캡처 없이 올려볼까요?");
-      return {path:"captures/"+path,hash:hash};
-    });
-  });
-}
-
 /* --- 제출 --- */
 function submitRecord(run,f){
   return ensureToken().then(function(ok){
     if(!ok)throw new Error("세션이 만료됐어요. 다시 로그인해 주세요.");
-    return f.file ? uploadCapture(f.file) : {path:null,hash:null};
-  }).then(function(img){
     return fetch(sbUrl("/rest/v1/records"),{
       method:"POST",
       headers:merge(sbHead(true),{Prefer:"return=representation"}),
@@ -471,9 +427,6 @@ function submitRecord(run,f){
         ran_at:f.ran_at,
         source:f.source,
         local_run_id:run.id,
-        image_path:img.path,
-        image_hash:img.hash,
-        parsed_by:null,
         was_edited:f.was_edited||false
       })
     }).then(sbJson);
@@ -794,7 +747,7 @@ function paintBoard(){
 
   var foot='<div class="tip flat">실제로 뛴 거리가 조금씩 달라서, 8.4km 기준으로 환산한 기록으로 줄을 세워요. '+
     '<button type="button" data-act="whyNorm" style="color:var(--brand);font-weight:700">왜 환산하나요?</button></div>'+
-    '<div class="tip flat">모든 기록은 올릴 때 찍은 캡처로 확인돼요. 상위권 기록은 캡처를 다시 들여다봐요.</div>';
+    '<div class="tip flat">기록은 자기 신고 기반이에요. 아직 자동으로 검증하진 않아요.</div>';
 
   var out=A.token&&A.nick
     ? '<p class="foot"><button type="button" data-act="signOut" style="color:var(--faint);text-decoration:underline">로그아웃</button></p>'
@@ -971,9 +924,6 @@ function submitSheet(id){
   '<div class="field"><label for="sSrc">기록을 어디서 재셨어요?</label><select id="sSrc">'+
     SOURCES.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>'}).join("")+
     '</select></div>'+
-  '<div class="field"><label for="sImg">워치·앱 화면 캡처</label>'+
-    '<input id="sImg" type="file" accept="image/*" required>'+
-    '<p class="hint">랭킹에 올리려면 캡처가 꼭 있어야 해요. 같은 캡처는 한 번만 올릴 수 있고, 공개되지 않고 확인용으로만 보관해요.</p></div>'+
   '<div class="tip flat" id="sPrev">8.4km 환산 기록이 여기 표시돼요.</div>'+
   '<div style="height:14px"></div>'+
   '<p class="err" id="sErr" hidden></p>'+
@@ -1201,11 +1151,9 @@ document.addEventListener("submit",function(e){
     var km=parseFloat(document.getElementById("sKm").value);
     var sec=(+document.getElementById("sM").value||0)*60+(+document.getElementById("sS").value||0);
     var dateV=document.getElementById("sDate").value;
-    var file=(document.getElementById("sImg").files||[])[0]||null;
 
     if(!(km>0)){se.textContent="거리를 입력해 주세요.";se.hidden=false;return}
     if(!(sec>0)){se.textContent="완주 시간을 입력해 주세요.";se.hidden=false;return}
-    if(!file){se.textContent="워치·앱 화면 캡처를 올려 주세요. 랭킹엔 캡처 있는 기록만 올라가요.";se.hidden=false;return}
     var dm=Math.round(km*1000);
     if(dm<cLo()||dm>cHi()){
       se.textContent="고구마런은 "+(cLo()/1000).toFixed(1)+"~"+(cHi()/1000).toFixed(1)+
@@ -1220,7 +1168,7 @@ document.addEventListener("submit",function(e){
     submitRecord(run,{
       distance_m:dm,duration_s:sec,ran_at:dateV,
       source:document.getElementById("sSrc").value,
-      file:file,was_edited:edited
+      was_edited:edited
     }).then(function(rec){
       return loadBoard().then(function(){return rec}).catch(function(){return rec});
     }).then(function(rec){
