@@ -145,18 +145,15 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
   align-items:center;justify-content:center;padding:24px max(24px,env(safe-area-inset-left,0px));overflow:hidden}
 .promo-x{position:absolute;right:16px;top:calc(16px + env(safe-area-inset-top,0px));color:var(--muted);font-size:26px;line-height:1;z-index:2;padding:6px}
 .promo-stage{position:relative;z-index:1;width:min(70vw,300px);height:min(70vw,300px);display:grid;place-items:center;flex:none}
-.promo-flood{position:absolute;z-index:0;pointer-events:none;left:50%;top:40%;width:240vmax;height:240vmax;margin:-120vmax;border-radius:50%;opacity:0;transform:scale(.3);
-  transition:opacity .5s ease,transform 1s cubic-bezier(.2,.8,.2,1)}
-.promo-flood.on{opacity:1;transform:scale(1)}
-.promo-medal{position:relative;width:100%;height:100%;opacity:0;transform:scale(.6);filter:brightness(.06);
-  transition:opacity .5s ease,transform .8s cubic-bezier(.2,.8,.2,1),filter .9s ease}
-.promo-medal.on{opacity:1;transform:scale(1);filter:brightness(1)}
-.promo-text{position:relative;z-index:1;text-align:center;margin-top:20px;opacity:0;transform:translateY(10px);transition:opacity .4s ease,transform .4s ease}
-.promo-text.on{opacity:1;transform:none}
+/* playTierUp/showFallback이 매 프레임 style을 직접 바꿉니다 — transition이나 .on 같은 CSS 전환을 두면
+   JS가 넣는 값보다 한 박자 늦게 따라와서 어긋나므로 여기엔 자리만 잡아둡니다(실제 위치·크기·색은 JS가 정함). */
+.promo-flood{position:absolute;z-index:0;pointer-events:none}
+.promo-medal{position:relative;z-index:1;width:100%;height:100%}
+.promo-reveal{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;opacity:0}
+.promo-text{text-align:center;margin-top:20px}
 .promo-text h2{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.02em}
 .promo-score{color:var(--muted);font-family:var(--num);font-size:15px;margin:0}
-.promo-actions{position:relative;z-index:1;width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;margin-top:26px;opacity:0;transition:opacity .4s ease}
-.promo-actions.on{opacity:1}
+.promo-actions{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;margin-top:26px}
 
 .empty{text-align:center;color:var(--muted);font-size:13.5px;padding:34px 18px;border:1px dashed var(--line);border-radius:16px}
 .empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}
@@ -1046,6 +1043,7 @@ function openSheet(html){
 function closeSheet(){
   document.getElementById("modal").innerHTML="";
   if(window._tierRaf){cancelAnimationFrame(window._tierRaf);window._tierRaf=null}
+  if(window._tierStop){window._tierStop();window._tierStop=null}
 }
 
 function addForm(r){
@@ -1266,20 +1264,77 @@ function initTierMedal(){
   cv.addEventListener("pointerleave",function(){tgt=REST});
   loop();
 }
+/* 승급 회전. -turn 이미지: 8×8칸에 63장, 정면까지 남은 각도 순서.
+   0~45도는 2.8도 간격, 180도까지 5도 간격, 그 뒤는 9도 간격 — 확정 시안(tier-code)의 TURN/drawTurn 그대로. */
+var TURN=[];
+(function(){
+  var i;
+  for(i=0;i<16;i++)TURN.push(i*45/16);
+  for(i=0;i<27;i++)TURN.push(45+i*5);
+  for(i=0;i<20;i++)TURN.push(180+i*9);
+})();
+/* left: 정면까지 남은 각도. 정면 칸은 선명한 큰 이미지(still)로 그려서 멈출 때 또렷해집니다 */
+function drawTurn(cv,turn,still,left){
+  var ctx=cv.getContext("2d"), W=cv.width, c=turn.naturalWidth/8, d=((left%360)+360)%360, i=TURN.length-1;
+  while(TURN[i]>d)i--;
+  function put(n){
+    n%=TURN.length;
+    if(n===0)ctx.drawImage(still,0,0,W,W);
+    else ctx.drawImage(turn,n%8*c,Math.floor(n/8)*c,c,c,0,0,W,W);
+  }
+  ctx.clearRect(0,0,W,W);ctx.globalAlpha=1;
+  var to=i+1<TURN.length?TURN[i+1]:360, t=(d-TURN[i])/(to-TURN[i]);
+  if(d<45){put(i+1);ctx.globalAlpha=1-t;put(i);ctx.globalAlpha=1}
+  else put(t<.5?i:i+1);
+}
+/* 승급 장면 — 확정 시안의 playTierUp 그대로: 메달이 4바퀴를 빠르게 돌다가 느려지며 3초에 정면으로 멈추고,
+   색은 1~3.6초에 천천히 번지고, 이름·버튼은 2.5~3.1초에 나타납니다.
+   medal: 캔버스, flood: 색이 번지는 div, reveal: 이름·버튼을 함께 감싼 요소, turn/still: 불러온 이미지,
+   family: TIER_ART 키, calm: 움직임 줄이기 여부. 돌려주는 함수를 부르면 멈춥니다 */
+function playTierUp(medal,flood,reveal,turn,still,family,calm){
+  flood.style.position="absolute";medal.style.transform="none";
+  var art=TIER_ART[family], box=flood.parentElement.getBoundingClientRect(), m=medal.getBoundingClientRect();
+  var cx=m.left+m.width/2-box.left, cy=m.top+m.height/2-box.top;
+  var R=Math.hypot(Math.max(cx,box.width-cx),Math.max(cy,box.height-cy)), D=R*2/.8;
+  flood.style.cssText="position:absolute;border-radius:50%;pointer-events:none;width:"+D+"px;height:"+D+"px;left:"+(cx-D/2)+"px;top:"+(cy-D/2)+"px;background:radial-gradient(closest-side,"+art.a+","+art.b+" 80%,"+art.b+"00)";
+  flood.parentElement.style.background="#08090B";
+  function part(ms,a,b){return Math.max(0,Math.min(1,(ms-a)/(b-a)))}
+  function ease(v,p){return 1-Math.pow(1-v,p)}
+  function set(ms){
+    drawTurn(medal,turn,still,1440*Math.pow(1-part(ms,0,3000),3));
+    medal.style.transform="scale("+(.7+.3*ease(part(ms,0,2600),2))+")";
+    medal.style.filter=ms<1300?"brightness("+(.08+.92*ease(part(ms,0,1300),2))+")":"none";
+    flood.style.transform="scale("+ease(part(ms,1000,3600),1.8)+")";
+    var v=ease(part(ms,2500,3100),3);
+    reveal.style.opacity=v;reveal.style.transform="translateY("+(1-v)*20+"px)";reveal.style.pointerEvents=v>.5?"":"none";
+    if(ms>=3600)flood.parentElement.style.background=art.b;
+  }
+  if(calm){set(1e4);return function(){}}
+  var id,t0=null;
+  set(0);
+  id=requestAnimationFrame(function step(n){
+    if(t0===null)t0=n;
+    set(n-t0);
+    if(n-t0<3600)id=requestAnimationFrame(step);
+  });
+  return function(){cancelAnimationFrame(id)};
+}
 /* 승급/첫 공개 전체화면 연출 — 사라진 tierUpSheet를 대신합니다 */
 function promoteScreen(after,isFirst){
   var art=TIER_ART[after.grade.family];
   return '<div class="promo-scrim" role="dialog" aria-modal="true">'+
-    '<div class="promo-flood" id="promoFlood" style="background:radial-gradient(circle,'+art.a+','+art.b+' 72%)"></div>'+
+    '<div class="promo-flood" id="promoFlood"></div>'+
     '<button class="promo-x" type="button" data-act="closeSheet" aria-label="닫기">&times;</button>'+
     '<div class="promo-stage">'+
       '<canvas class="promo-medal" id="promoCv" width="520" height="520" aria-hidden="true"></canvas>'+
     '</div>'+
-    '<div class="promo-text" id="promoText"><h2 style="color:'+art.on+'">'+esc(after.grade.name)+(isFirst?eyo(after.grade.name)+'!':ro(after.grade.name)+' 올라갔어요!')+'</h2>'+
-      '<p class="promo-score" style="color:'+art.on+'">'+after.score+'점</p></div>'+
-    '<div class="promo-actions" id="promoActions">'+
-      '<button class="btn sm" type="button" data-act="tierShare">카드 공유하기</button>'+
-      '<button class="btn ghost sm" type="button" data-act="closeSheet">닫기</button>'+
+    '<div class="promo-reveal" id="promoReveal">'+
+      '<div class="promo-text" id="promoText"><h2 style="color:'+art.on+'">'+esc(after.grade.name)+(isFirst?eyo(after.grade.name)+'!':ro(after.grade.name)+' 올라갔어요!')+'</h2>'+
+        '<p class="promo-score" style="color:'+art.on+'">'+after.score+'점</p></div>'+
+      '<div class="promo-actions" id="promoActions">'+
+        '<button class="btn sm" type="button" data-act="tierShare">카드 공유하기</button>'+
+        '<button class="btn ghost sm" type="button" data-act="closeSheet">닫기</button>'+
+      '</div>'+
     '</div>'+
   '</div>';
 }
@@ -1288,69 +1343,38 @@ function openPromote(after,isFirst){
   initPromote(after);
 }
 function initPromote(t){
-  var cv=document.getElementById("promoCv"), ctx=cv.getContext("2d");
-  var flood=document.getElementById("promoFlood"), textEl=document.getElementById("promoText"), actions=document.getElementById("promoActions");
+  if(window._tierStop){window._tierStop();window._tierStop=null} /* 전 승급 장면이 안 닫힌 채 또 열리는 걸 대비 */
+  var cv=document.getElementById("promoCv");
+  var flood=document.getElementById("promoFlood"), reveal=document.getElementById("promoReveal");
   var reduced=window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var REST=12;
-  /* 25프레임은 한 바퀴가 아니라 0~24의 좌우 기울임이고 12가 정면입니다.
-     24에서 12로 감속하며 멈춰야지, 24 다음을 0으로 돌리면(모듈로) 메달이 튑니다. */
-  function drawFrame(img,idx){
-    if(!img.complete||!img.naturalWidth)return;
-    idx=Math.round(Math.max(0,Math.min(24,idx)));
-    var cols=5, fw=img.naturalWidth/cols, fh=img.naturalHeight/cols;
-    var col=idx%cols, row=Math.floor(idx/cols);
-    ctx.clearRect(0,0,cv.width,cv.height);
-    ctx.drawImage(img,col*fw,row*fh,fw,fh,0,0,cv.width,cv.height);
-  }
-  function drawStatic(img){
-    ctx.clearRect(0,0,cv.width,cv.height);
-    ctx.drawImage(img,0,0,img.naturalWidth,img.naturalHeight,0,0,cv.width,cv.height);
-  }
-  /* 이름·점수·버튼은 회전 이미지가 못 오더라도 반드시 나와야 합니다 —
-     이미지 로딩과 분리해서, 로딩 성공·실패·시간초과 중 가장 먼저 오는 쪽에서 한 번만 엽니다.
-     정상적으로 돌 때는 기획 순서(메달이 어둠 속에서 돌며 밝아짐 0~0.9초 → 색이 번짐 0.9~1.7초 → 이름 1.3~1.8초, 2초 안쪽)를
-     그대로 따르고, 실패·시간초과·움직임 줄이기에서는 순서를 따질 수 없으니 한꺼번에 바로 보여줍니다. */
-  var revealed=false;
-  function revealAllNow(){
-    if(revealed)return; revealed=true;
-    cv.classList.add("on");flood.classList.add("on");textEl.classList.add("on");actions.classList.add("on");
-  }
-  function revealSequence(){
-    if(revealed)return; revealed=true;
-    cv.classList.add("on");
-    setTimeout(function(){flood.classList.add("on")},900);
-    setTimeout(function(){textEl.classList.add("on")},1300);
-    setTimeout(function(){actions.classList.add("on")},1550);
-  }
-  var safety=setTimeout(revealAllNow,2200);
-  function useStaticFallback(){
-    clearTimeout(safety);
-    revealAllNow(); /* 정지 메달 로딩도 실패할 수 있으니, 이름·점수·버튼은 그 결과를 기다리지 않고 바로 켭니다 */
-    var still=new Image();
-    still.onload=function(){drawStatic(still)};
-    still.src=tierImg(t.grade.family,tierStep(t.grade.name));
-  }
-  var img=new Image();
-  img.onerror=useStaticFallback;
-  if(reduced){
-    img.onload=function(){clearTimeout(safety);drawFrame(img,REST);revealAllNow()};
-    img.src=tierImg(t.grade.family,tierStep(t.grade.name),"spin");
-    return;
-  }
-  img.onload=function(){
-    clearTimeout(safety);
-    revealSequence();
-    var start=null, duration=900;
-    function step(ts){
-      if(!start)start=ts;
-      var p=Math.min(1,(ts-start)/duration);
-      var eased=1-Math.pow(1-p,3);
-      drawFrame(img,24-12*eased);
-      if(p<1){window._tierRaf=requestAnimationFrame(step)}
+  var family=t.grade.family, step=tierStep(t.grade.name);
+  /* 이름·점수·버튼은 turn 이미지가 못 오더라도, 2.2초 안에 안 오더라도 반드시 나와야 합니다.
+     늦게 도착해도 그 뒤엔 다시 재생하지 않습니다(settled로 한 번만 정합니다). */
+  var settled=false;
+  function showFallback(stillImg){
+    if(settled)return; settled=true;
+    if(stillImg){
+      var ctx=cv.getContext("2d");
+      ctx.clearRect(0,0,cv.width,cv.height);
+      ctx.drawImage(stillImg,0,0,stillImg.naturalWidth,stillImg.naturalHeight,0,0,cv.width,cv.height);
     }
-    window._tierRaf=requestAnimationFrame(step);
-  };
-  img.src=tierImg(t.grade.family,tierStep(t.grade.name),"spin");
+    cv.style.transform="none";cv.style.filter="none";
+    flood.style.display="none";
+    flood.parentElement.style.background=TIER_ART[family].b;
+    reveal.style.opacity="1";reveal.style.transform="none";reveal.style.pointerEvents="";
+  }
+  var safety=setTimeout(function(){showFallback(null)},2200);
+  Promise.all([loadImg(tierImg(family,step,"turn")),loadImg(tierImg(family,step))]).then(function(res){
+    var turn=res[0], still=res[1];
+    if(!turn||!still){clearTimeout(safety);showFallback(still);return}
+    var decoded = turn.decode ? turn.decode()["catch"](function(){}) : Promise.resolve();
+    decoded.then(function(){
+      clearTimeout(safety);
+      if(settled)return;
+      settled=true;
+      window._tierStop=playTierUp(cv,flood,reveal,turn,still,family,reduced);
+    });
+  });
 }
 function maybeShowTierUp(beforeTier){
   var afterTier=computeTier();
