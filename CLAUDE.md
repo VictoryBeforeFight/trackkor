@@ -20,7 +20,12 @@
 → 빈자리는 "워치와 앱에 흩어진 기록을 한국 기준으로 쉽게 모아 보여주기"
 
 ## 이 저장소 범위
-- MVP: 단일 HTML 파일 웹앱 (index.html, 빌드 없음)
+- MVP: Vite + React + TypeScript 웹앱 (src/, `npm run build`로 정적 파일 생성 → dist/)
+  - 구 버전(단일 HTML, 빌드 없음)은 `claude/cool-pascal-mh5oym` 브랜치에 그대로 남아 있음
+  - `src/lib/`: 순수 로직(날짜·페이스·티어 계산·스토리지·Supabase 연동), 유닛 테스트 동반
+  - `src/state/AppContext.tsx`: 전역 상태(기록/인증/코스/시트) 단일 Context
+  - `src/views/`, `src/sheets/`, `src/components/`: 탭 화면 / 모달 시트 / 공용 컴포넌트
+  - `public/`: Vite가 그대로 복사하는 정적 파일(courses.html, privacy.html, sw.js, m/ 이미지 등)
 - 탭 구성: 홈 / 기록 / 베스트 / 대회 (4탭)
 - 기록(홈·기록·대회)은 브라우저 localStorage 저장, 로그인 없음
 - 베스트(코스 랭킹)는 Supabase 연동 — 매직링크 로그인, 기록 인증샷 업로드, 서버 랭킹보드 조회
