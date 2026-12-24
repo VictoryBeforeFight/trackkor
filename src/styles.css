@@ -1,19 +1,26 @@
 /* Layout: single-column phone app shell, max 460px, fixed bottom tab bar, scrolling view area */
 :root{
-  --bg:#101216; --surface:#191C21; --surface-2:#21252B; --line:#2B3037;
-  --fg:#F1F3EE; --muted:#9298A0; --faint:#8B939D;
+  --bg:#101216; --surface:#1B1F24; --surface-2:#272C33; --line:#2B3037;
+  --fg:#F4F5F2; --muted:#A2A9B2; --faint:#A2A9B2;
   --brand:#C6FF00; --ink:#14161A; --warn:#FFB340; --good:#7BE38B;
+  /* 주 버튼(act) — 바탕이 글자색: 어두움은 밝은 바탕에 어두운 글자, 밝음은 그 반대 */
+  --act-bg:#F4F5F2; --act-fg:#14161A;
   --num:"Pretendard Variable","Apple SD Gothic Neo",system-ui,sans-serif;
   --kr:"Pretendard Variable",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
   color-scheme:dark;
 }
 /* F2부터: 화면 하나씩 라이트/다크를 다 만들고 나면 body[data-view]에 그 이름을 추가합니다.
-   아직 안 바꾼 화면은 이 목록에 없어서 항상 다크로 보여요. */
+   아직 안 바꾼 화면은 이 목록에 없어서 항상 다크로 보여요. 모든 화면이 끝나면 이 목록을 없애고
+   이 값을 :root에 그대로 옮깁니다. */
 @media (prefers-color-scheme: light){
   body[data-view="home"],body[data-view="tier"]{
     --bg:#FFFFFF; --surface:#F2F4F5; --surface-2:#E4E7EA; --line:#E2E5E8;
     --fg:#14161A; --muted:#5B626B; --faint:#5B626B;
+    --act-bg:#14161A; --act-fg:#FFFFFF;
     color-scheme:light;
+  }
+  body[data-view="home"] .medal-slot.off img,body[data-view="tier"] .medal-slot.off img{
+    filter:brightness(0);opacity:.16;
   }
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -27,18 +34,20 @@ button:active,a.btn:active,.tabs a:active{opacity:.7}
 .num{font-family:var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 
 .app{max-width:460px;margin:0 auto;min-height:100%;
-  padding-left:max(16px,env(safe-area-inset-left,0px));
-  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-left:max(18px,env(safe-area-inset-left,0px));
+  padding-right:max(18px,env(safe-area-inset-right,0px));
   padding-block:0 108px}
 
 /* top bar */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);
   display:flex;justify-content:space-between;align-items:center;padding-block:16px 12px}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+/* 홈·티어는 자체 히어로가 상태표시줄 영역까지 직접 채워서, 이 고정 띠는 투명하게 둡니다 */
+body[data-view="home"]::before,body[data-view="tier"]::before{background:transparent}
 .logo{font-family:var(--num);font-weight:700;font-size:19px;letter-spacing:.06em}
 .logo b{color:var(--brand)}
 .who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);min-height:44px}
-.avatar{width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--fg)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--fg)}
 
 h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .sub{color:var(--muted);font-size:13.5px;margin:0 0 16px}
@@ -62,19 +71,29 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
   padding:11px 14px;margin-bottom:14px;font-size:13px;color:var(--muted)}
 .banner button{color:var(--brand);font-weight:700;font-size:13px;white-space:nowrap}
 
-/* 이번 주 거리 — 큰 숫자 + 요일 바 (F2: 원형 그래프 대신) */
-.weeknum{text-align:center;margin-bottom:14px}
-.weeknum b{display:block;font-family:var(--num);font-size:40px;font-weight:800;letter-spacing:-.02em}
-.weeknum span{font-size:13px;color:var(--muted)}
-.bars{width:100%;display:flex;gap:6px;height:64px;align-items:flex-end;min-width:0}
+/* 이번 주 거리 — 큰 숫자(왼쪽) + 목표(오른쪽, 눌러서 수정) + 요일 바 (F2: 원형 그래프 대신) */
+.weekrow{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+.weekrow .wk-num{font-size:58px;font-weight:900;letter-spacing:-.06em}
+.weekrow .wk-unit{font-size:19px;color:var(--muted);margin-left:4px}
+.weekrow .wk-goal{font-size:15px;font-weight:700;color:var(--muted)}
+.bars{width:100%;display:flex;gap:7px;height:104px;align-items:flex-end;min-width:0}
 .bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
-.bar i{width:100%;min-height:3px;background:var(--surface-2);border-radius:4px 4px 2px 2px;transition:height .4s ease}
-.bar.on i{background:var(--brand)}
-.bar.today span{color:var(--brand)}
-.bar span{font-size:11px;color:var(--faint)}
+.bar i{width:100%;min-height:4px;background:var(--surface-2);border-radius:5px;transition:height .4s ease}
+.bar.on i{background:var(--fg)}
+.bar.today span{color:var(--fg);font-weight:800}
+.bar span{font-size:13px;color:var(--faint)}
 
-.goalrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.goalrow input{width:62px;height:44px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px;text-align:right;font-family:var(--num);font-size:16px}
+.numinput{width:64px;height:40px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:4px 8px;text-align:right;font-family:var(--num);font-size:15px}
+
+/* 홈 본문 섹션 공통 — 카드로 감싸지 않음 */
+.homesec{margin-bottom:26px}
+.homesec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.homesec-h h2{font-size:18px;font-weight:800}
+.homesec-h a{font-size:13px;color:var(--muted);text-decoration:none}
+
+/* 최근 기록 — 카드 대신 선으로 나눈 목록 */
+.runs.divider{gap:0;border-top:1px solid var(--line)}
+.runs.divider .run{background:none;border-radius:0;border-bottom:1px solid var(--line);padding:12px 2px;min-height:56px}
 
 /* stat row */
 .stats{display:flex;justify-content:space-between;gap:8px}
@@ -95,56 +114,61 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 @media(hover:hover){.run:hover{background:var(--surface-2)}}
 .run .d{flex:none;width:40px;text-align:center}
 .run .d b{display:block;font-family:var(--num);font-size:16px;font-weight:700;line-height:1.1}
-.run .d span{font-size:11px;color:var(--faint)}
+.run .d span{font-size:13px;color:var(--faint)}
 .run .m{flex:1;min-width:0}
 .run .m b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.run .m span:not(.pb):not(.up){font-size:11.5px;color:var(--muted)}
+.run .m span:not(.pb):not(.up){font-size:13px;color:var(--muted)}
 .run .k{flex:none;text-align:right}
 .run .k b{display:block;font-family:var(--num);font-size:16px;font-weight:700}
-.run .k span{font-size:11px;color:var(--muted)}
-.pb{display:inline-block;background:var(--brand);color:var(--ink);font-size:11px;font-weight:900;padding:1px 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
-.up{display:inline-block;border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700;padding:0 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
+.run .k span{font-size:13px;color:var(--muted)}
+.pb{display:inline-block;background:var(--act-bg);color:var(--act-fg);font-size:13px;font-weight:900;padding:1px 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
+.up{display:inline-block;border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:700;padding:0 6px;border-radius:99px;margin-left:5px;vertical-align:1px}
 
-/* F2: 티어 색으로 채운 히어로 — 홈·티어 탭 상단. 배경/글자색은 art.a/art.b/art.on을 그대로
-   인라인 스타일로 받아요(티어마다 밝기가 달라서 앱 전체 다크/라이트와 무관하게 늘 또렷해요). */
-.hero{border-radius:20px;padding:20px;margin-bottom:12px}
-.hero-top{display:flex;align-items:center;gap:14px}
-.hero-top img{width:60px;height:60px;object-fit:contain;flex:none}
-.hero-main{flex:1;min-width:0}
-.hero-label{display:block;font-size:12.5px;font-weight:600;opacity:.8;margin-bottom:2px}
-.hero-name{display:block;font-size:22px;font-weight:900;letter-spacing:-.02em}
-.hero-sub{display:block;font-size:13px;margin-top:14px;opacity:.92}
-.hero-bar{height:6px;border-radius:99px;margin-top:12px;overflow:hidden}
-.hero-bar i{display:block;height:100%;border-radius:99px}
-.hero-badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:1px}
-.hero.plain{background:var(--surface)}
-.hero.plain .hero-name,.hero.plain .hero-label,.hero.plain .hero-sub{color:var(--fg)}
-.hero.plain .hero-label{opacity:1;color:var(--muted)}
+/* F2: 화면 위쪽을 통째로 티어 색으로 채우는 히어로 — 홈·티어 공통. 화면 가장자리와 상태표시줄
+   영역까지 번지도록 .app의 가로 패딩과 안전영역을 음수 마진으로 상쇄합니다. 배경/글자색은
+   art.a/art.b/art.on을 인라인 스타일로 받아요(티어마다 밝기가 달라서 다크/라이트와 무관하게 또렷). */
+.herobleed{
+  position:relative;overflow:hidden;display:flex;flex-direction:column;width:100%;
+  min-height:270px;
+  margin:calc(-1 * env(safe-area-inset-top,0px)) calc(-1 * max(18px,env(safe-area-inset-right,0px))) 22px calc(-1 * max(18px,env(safe-area-inset-left,0px)));
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 18px 22px;
+}
+.herobleed.plain{background:var(--surface);color:var(--fg)}
+.herohead{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;flex:none}
+.herohead-who{display:flex;align-items:center;justify-content:center;width:36px;height:36px;color:inherit}
+.herohead-who svg{width:19px;height:19px}
 
-.tiercard{display:block;width:100%;text-align:left;cursor:pointer}
-.tiercard .tc-top{display:flex;align-items:center;gap:12px}
-.tiercard .tc-cta{font-size:15px;font-weight:700;flex:1}
-.tiercard .tc-medal{width:52px;height:52px;flex:none;object-fit:contain}
-.tiercard .tc-main{flex:1;min-width:0}
-.tiercard .tc-label{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
-.tiercard .tc-name{font-size:17px;font-weight:900}
-.tiercard .tc-score{font-size:13px;color:var(--muted);margin-left:7px}
-.tiercard .tc-chev{color:var(--faint);font-size:19px;flex:none}
-.tiercard .tc-sub{display:block;font-size:11.5px;color:var(--muted);margin-top:7px}
-/* .tiercard 밖(티어 상세 시트)에서도 써서 .tiercard로 범위를 좁히지 않습니다 */
-.tc-bar{height:6px;border-radius:99px;background:var(--surface-2);margin-top:10px;overflow:hidden}
-.tc-bar i{display:block;height:100%;border-radius:99px}
+/* 홈 히어로 — 메달이 오른쪽 위로 걸쳐 잘리고, 이름/진행바/점수가 왼쪽에 쌓임 */
+.hero-medal-big{position:absolute;right:-48px;top:-50px;width:248px;height:248px;object-fit:contain;
+  filter:drop-shadow(0 18px 14px rgba(0,0,0,.28))}
+.hero-tiername{display:block;font-size:46px;font-weight:900;letter-spacing:-.055em;margin-top:128px}
+.hero-pbar{height:8px;border-radius:99px;margin:12px 0 8px;overflow:hidden}
+.hero-pbar i{display:block;height:100%;border-radius:99px}
+.hero-foot{display:flex;justify-content:space-between;font-size:14px;font-weight:700}
+.herobleed.plain .hero-outline{position:absolute;right:-20px;top:10px;width:180px;height:180px;object-fit:contain;opacity:.5}
+.herobleed.plain .hero-note{font-size:15px;font-weight:700;max-width:70%;margin-top:auto}
+.herobleed.plain .btn{margin-top:14px;width:auto;display:inline-block;padding:11px 20px}
+
+/* 티어 히어로 — 가운데 정렬(메달·이름·점수) */
+.herobleed.center{align-items:center;text-align:center;justify-content:center;gap:4px}
+.herobleed.center .herohead{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:18px;right:18px}
+.herobleed.center .hero-tiername{margin-top:0;font-size:46px}
+.herobleed.center .hero-score{font-size:15px;font-weight:700;opacity:.92}
+.herobleed.center.plain{padding-top:calc(env(safe-area-inset-top,0px) + 54px)}
+.btn.cardbtn{height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;padding:0}
+
+.hero-badge{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:1px}
 
 /* 티어 상세 — 회전 메달 */
 .tier-medal-wrap{display:flex;justify-content:center;margin:-4px 0 6px}
-.tier-medal-wrap canvas{width:168px;height:168px;touch-action:none}
+.tier-medal-wrap canvas{width:190px;height:190px;touch-action:none}
 
 /* 메달장 */
 .medalshelf{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px;margin-bottom:4px}
 .medal-slot{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
 .medal-slot img{width:100%;max-width:60px;height:auto;aspect-ratio:1/1;object-fit:contain}
-.medal-slot b{font-size:11px;font-weight:700;color:var(--muted)}
-.medal-slot span{font-size:11px;color:var(--muted)}
+.medal-slot b{font-size:13px;font-weight:700;color:var(--muted)}
+.medal-slot span{font-size:13px;color:var(--muted)}
 .medal-slot.on b{color:var(--fg)}
 .medal-slot.on span{color:var(--fg);font-weight:700}
 .medal-slot.off img{filter:brightness(0) invert(1);opacity:.13}
@@ -170,7 +194,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .empty.first b{color:var(--brand);font-size:17px}
 
 /* buttons */
-.btn{display:block;width:100%;background:var(--brand);color:var(--ink);font-weight:900;font-size:15px;padding:14px;border-radius:14px;text-align:center;text-decoration:none}
+.btn{display:block;width:100%;background:var(--act-bg);color:var(--act-fg);font-weight:900;font-size:15px;padding:14px;border-radius:14px;text-align:center;text-decoration:none}
 .btn.ghost{background:var(--surface-2);color:var(--fg);font-weight:700}
 .btn.sm{padding:10px;font-size:13.5px;border-radius:11px}
 .btn[disabled]{opacity:.5;cursor:default}
@@ -221,9 +245,11 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .race{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border-radius:14px;padding:13px 15px;margin-bottom:8px;text-decoration:none;color:inherit}
 .race .i{min-width:0}
 .race .i b{display:block;font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.race .i span{font-size:11.5px;color:var(--muted)}
-.dday{flex:none;font-family:var(--num);font-weight:700;font-size:13px;background:var(--brand);color:var(--ink);padding:4px 11px;border-radius:99px}
+.race .i span{font-size:13px;color:var(--muted)}
+.dday{flex:none;font-family:var(--num);font-weight:700;font-size:13px;background:var(--act-bg);color:var(--act-fg);padding:4px 11px;border-radius:99px}
 .dday.past{background:var(--surface-2);color:var(--muted)}
+/* 홈의 다음 대회 카드 — 배지 없이 큰 숫자로 */
+.dday-num{flex:none;font-family:var(--num);font-weight:900;font-size:30px}
 .xbtn{position:relative;flex:none;color:var(--faint);font-size:17px;padding:2px 6px;line-height:1}
 .xbtn::after{content:"";position:absolute;inset:-12px}
 .xbtn:active{color:var(--warn)}
@@ -240,16 +266,18 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .sheet-x{position:absolute;right:8px;top:6px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px;line-height:1}
 .sheetwrap{position:relative;width:100%;max-width:460px}
 
-/* tab bar */
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#0B0D10;border-top:1px solid var(--line);
-  display:flex;justify-content:space-around;
-  padding:9px max(10px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px))}
-.tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--faint);text-decoration:none;padding:2px 10px;flex:1}
-.tabs a[aria-current="page"]{color:var(--brand)}
-.tabs svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.tabs .plus{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:46px;height:46px;
-  margin-top:-16px;border-radius:999px;background:var(--brand);color:var(--ink)}
-.tabs .plus svg{width:22px;height:22px;stroke-width:2.4}
+/* tab bar — 화면 모드를 따라감(아직 :root로 합치기 전이라 화면을 옮길 때 밝기가 바뀔 수 있음) */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);
+  display:flex;align-items:center;height:calc(78px + env(safe-area-inset-bottom,0px));
+  padding:0 max(10px,env(safe-area-inset-left,0px)) env(safe-area-inset-bottom,0px)}
+.tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:100%;
+  font-size:13px;color:var(--faint);text-decoration:none;flex:1}
+.tabs a[aria-current="page"]{color:var(--fg);font-weight:800}
+.tabs a[aria-current="page"] svg{stroke-width:2.8}
+.tabs svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.tabs .plus{position:relative;flex:1;display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink)}
+.tabs .plus::before{content:"";position:absolute;width:56px;height:56px;border-radius:999px;background:var(--brand);z-index:-1}
+.tabs .plus svg{width:29px;height:29px;stroke-width:3}
 
-.foot{color:var(--faint);font-size:11.5px;text-align:center;padding:18px 4px 0;line-height:1.6}
+.foot{color:var(--faint);font-size:13px;text-align:center;padding:18px 4px 0;line-height:1.6}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}

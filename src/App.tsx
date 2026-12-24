@@ -73,17 +73,20 @@ function SaveFailBanner() {
 function Shell() {
   const { hash, promote } = useApp();
   const view = VIEWS[hash] ? hash : "home";
+  const heroView = view === "home" || view === "tier";
   useEffect(() => {
     document.body.dataset.view = view;
   }, [view]);
   return (
     <div className="app">
-      <header className="top">
-        <Wordmark />
-        <a className="who" href="#me" aria-label="내 정보">
-          <span className="avatar"><UserIcon /></span>
-        </a>
-      </header>
+      {!heroView && (
+        <header className="top">
+          <Wordmark />
+          <a className="who" href="#me" aria-label="내 정보">
+            <span className="avatar"><UserIcon /></span>
+          </a>
+        </header>
+      )}
       <SaveFailBanner />
       <main id="view"><CurrentView /></main>
       <p className="foot" id="foot">기록은 이 브라우저에 저장돼요<br />랭킹에 올린 기록만 서버에 보관돼요</p>

@@ -19,5 +19,5 @@ test("1) 티어 정보가 없을 때 시트를 열고 ×를 누르면 닫히고,
   await page.locator('a[href="#home"]').click();
   await page.waitForTimeout(300);
   await expect(page).toHaveURL(/#home$/);
-  await expect(page.locator("h1.view")).not.toHaveText("티어");
+  await expect(page.locator(".homesec-h h2", { hasText: "최근 기록" })).toBeVisible();
 });

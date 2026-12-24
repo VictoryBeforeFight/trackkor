@@ -85,10 +85,10 @@ test("2) 탭 전환 시 스크롤이 맨 위로, 추가 시트의 스크롤 잠�
   expect(before).toBeGreaterThan(0);
   expect(after).toBe(0);
 
-  // 2b) 홈 "기록 추가하기"로 시트가 열려도(해시도 #runs로 바뀜) 닫을 때 스크롤 잠금/복원 자체는 안 깨짐
+  // 2b) 홈에서 + 버튼으로 시트가 열려도 닫을 때 스크롤 잠금/복원 자체는 안 깨짐
   await page.goto("/#home");
   await page.waitForTimeout(400);
-  await page.locator('a[href="#runs"]:has-text("추가")').click();
+  await page.locator("button.plus").click();
   await page.waitForTimeout(300);
   const lockedDuringSheet = await page.evaluate(() => document.body.classList.contains("scroll-locked"));
   await page.click(".sheet-x");

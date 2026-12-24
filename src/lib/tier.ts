@@ -43,10 +43,10 @@ export const FAMILY_MIN: Record<string, number> = {
 };
 /* 메달 디자인 시안 (기획 확정): 배경 그라디언트 a(중심)→b(가장자리), on은 그 위 글자색, ui는 앱 UI 강조색 */
 export const TIER_ART: Record<string, { id: string; a: string; b: string; on: string; ui: string }> = {
-  브론즈: { id: "bronze", a: "#A9705A", b: "#5B3022", on: "#FFFFFF", ui: "#D9A48E" },
-  실버: { id: "silver", a: "#EEF1F4", b: "#A9B2BC", on: "#14161A", ui: "#D3D9DF" },
+  브론즈: { id: "bronze", a: "#AE6043", b: "#6E3B2A", on: "#FFFFFF", ui: "#D9A48E" },
+  실버: { id: "silver", a: "#F3F5F7", b: "#AEB7C1", on: "#14161A", ui: "#D3D9DF" },
   골드: { id: "gold", a: "#FBDD78", b: "#DBA61E", on: "#14161A", ui: "#F0C23A" },
-  플래티넘: { id: "platinum", a: "#3DB3AC", b: "#07504F", on: "#FFFFFF", ui: "#8FDDD6" },
+  플래티넘: { id: "platinum", a: "#26817C", b: "#07504F", on: "#FFFFFF", ui: "#8FDDD6" },
   다이아: { id: "diamond", a: "#DCE8FF", b: "#7FA4F2", on: "#14161A", ui: "#8FAEFF" },
   마스터: { id: "master", a: "#C02A50", b: "#4E0519", on: "#FFFFFF", ui: "#FF8CA5" },
   챌린저: { id: "challenger", a: "#2A3014", b: "#08090B", on: "#C6FF00", ui: "#C6FF00" },

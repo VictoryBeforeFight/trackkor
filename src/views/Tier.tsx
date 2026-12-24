@@ -5,21 +5,21 @@ import { computeTier, hasUsableRun, medalShelf, tierImg, tierStep, TIER_ART } fr
 import { decideTierViewState } from "../lib/screenStates";
 import { trackTier } from "../lib/analytics";
 import { useApp } from "../state/AppContext";
+import HeroHead from "../components/HeroHead";
 import TierMedalCanvas from "../components/TierMedalCanvas";
 
 function NoProfileScreen() {
   const { S, openSheet } = useApp();
   const usable = S.runs.filter((r) => r.km >= 4.9).length;
-  const desc = usable ? `5km 기록 ${usable}개가 있어요. 티어 계산에만 써요.` : "티어 계산에만 써요.";
+  const desc = usable ? `5km 기록 ${usable}개가 있어요. 티어 계산에만 써요.` : "나이와 성별을 넣으면 티어가 나와요. 계산에만 써요.";
   return (
     <>
-      <h1 className="view">티어</h1>
-      <p className="sub">{desc}</p>
-      <div className="card">
-        <p>나이와 성별을 넣으면 티어가 나와요</p>
+      <div className="herobleed center plain">
+        <HeroHead color="var(--fg)" />
+        <img className="hero-outline" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" style={{ position: "static", width: 160, height: 160, margin: "0 auto" }} />
+        <p className="hero-note" style={{ margin: "0 auto" }}>{desc}</p>
       </div>
-      <div style={{ height: 14 }} />
-      <button className="btn" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>티어 정보 넣기</button>
+      <button className="btn cardbtn" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>티어 정보 넣기</button>
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
       <div className="medalshelf">
@@ -39,13 +39,12 @@ function NoRecordScreen() {
   const hasShorterRuns = S.runs.length > 0 && !hasUsableRun(S.runs);
   return (
     <>
-      <h1 className="view">티어</h1>
-      <p className="sub">5km를 한 번 달리면 티어가 나와요</p>
-      <div className="card">
-        <p>4.9km 이상 달린 기록으로 계산해요.{hasShorterRuns && <><br />지금 기록은 모두 그보다 짧아요.</>}</p>
+      <div className="herobleed center plain">
+        <HeroHead color="var(--fg)" />
+        <img className="hero-outline" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" style={{ position: "static", width: 160, height: 160, margin: "0 auto" }} />
+        <p className="hero-note" style={{ margin: "0 auto" }}>4.9km 이상 달린 기록으로 계산해요.{hasShorterRuns && " 지금 기록은 모두 그보다 짧아요."}</p>
       </div>
-      <div style={{ height: 14 }} />
-      <button className="btn" type="button" onClick={() => openSheet({ type: "add" })}>기록 추가</button>
+      <button className="btn cardbtn" type="button" onClick={() => openSheet({ type: "add" })}>기록 추가</button>
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
       <div className="medalshelf">
@@ -80,9 +79,6 @@ export default function Tier() {
   const art = TIER_ART[t.grade.family];
   const r = t.run;
   const d = parseD(r.date);
-  const pct = t.grade.next ? Math.round(Math.max(0, Math.min(1, (t.score - t.grade.min) / (t.grade.next[0] - t.grade.min))) * 100) : 100;
-  const barFill = art.on === "#FFFFFF" ? "#FFFFFF" : "#14161A";
-  const barTrack = art.on === "#FFFFFF" ? "rgba(255,255,255,.28)" : "rgba(20,22,26,.18)";
 
   let body;
   if (t.resting) {
@@ -96,21 +92,18 @@ export default function Tier() {
 
   return (
     <>
-      <h1 className="view">티어</h1>
-      <p className="sub">예상 티어와 메달장</p>
-      <div className="hero" style={{ background: `linear-gradient(135deg, ${art.a}, ${art.b})`, color: art.on, textAlign: "center" }}>
+      <div className="herobleed center" style={{ background: `linear-gradient(160deg, ${art.a}, ${art.b})`, color: art.on }}>
+        <HeroHead color={art.on} />
         <TierMedalCanvas family={t.grade.family} step={tierStep(t.grade.name)} grayscale={t.resting} />
-        <span className="hero-name">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: barTrack }}>쉬는 중</span>}</span>
-        <span className="hero-sub" style={{ marginTop: 2 }}>예상 티어 · {t.score}점</span>
-        {!t.resting && <div className="hero-bar" style={{ background: barTrack, marginLeft: "auto", marginRight: "auto", maxWidth: 220 }}><i style={{ width: pct + "%", background: barFill }} /></div>}
-        {!t.resting && t.grade.next && <span className="hero-sub">{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</span>}
+        <span className="hero-tiername">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: art.on === "#FFFFFF" ? "rgba(255,255,255,.22)" : "rgba(20,22,26,.22)" }}>쉬는 중</span>}</span>
+        <span className="hero-score">예상 {t.score}점</span>
       </div>
+      <button className="btn cardbtn" type="button" onClick={() => openSheet({ type: "cardChoice" })}>인증 카드 만들기</button>
+      <div style={{ height: 20 }} />
       {body}
       <div style={{ height: 6 }} />
       <p className="hint" style={{ marginBottom: 4 }}>이 티어를 만든 기록</p>
       <div className="tip flat">{d.getMonth() + 1}.{d.getDate()} {r.course || "러닝"} · {r.km.toFixed(2)}km · {fmtTime(r.sec)}</div>
-      <div style={{ height: 16 }} />
-      <button className="btn" type="button" onClick={() => openSheet({ type: "cardChoice" })}>인증 카드 만들기</button>
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
       <div className="medalshelf">

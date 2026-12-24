@@ -3,7 +3,7 @@ import { useApp } from "../state/AppContext";
 import { UserIcon } from "../components/Icons";
 
 export default function Me() {
-  const { A, S, openSheet } = useApp();
+  const { A, S, mutateS, openSheet } = useApp();
   const loggedIn = !!(A.token && A.nick);
   const races = S.races.filter((r) => r.date >= todayISO());
 
@@ -26,10 +26,19 @@ export default function Me() {
           </span>
           <span className="tc-chev">&rsaquo;</span>
         </a>
-        <div className="r" style={{ opacity: 0.7 }}>
+        <div className="r">
           <span>
             <b>주간 목표</b>
-            <span>{S.goal || 25}km — 홈 화면에서 바꿀 수 있어요</span>
+            <span>이번 주에 달릴 거리</span>
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
+            <input
+              type="number" min={1} max={300} step={1} defaultValue={S.goal || 25} className="numinput"
+              onChange={(e) => {
+                const v = +e.target.value;
+                if (v > 0 && v <= 300) mutateS((s) => { s.goal = v; s.goalSet = true; });
+              }}
+            />km
           </span>
         </div>
         <button className="r" type="button" onClick={() => { openSheet({ type: "tierStart" }); }}>
