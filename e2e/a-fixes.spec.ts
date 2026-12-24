@@ -127,13 +127,14 @@ test("5) 모르는 해시로 들어오면 홈 탭에 불이 들어옴", async ({
   await expect(page.locator('a[href="#home"]')).toHaveAttribute("aria-current", "page");
 });
 
-test("6) 코스 랭킹에서 코스 선택 아래 12px 간격이 있음", async ({ page }) => {
+test("6) 코스 랭킹에서 코스 고르기 아래 12px 간격이 있음", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 844 });
   await page.goto("/#best");
   await page.waitForTimeout(1500);
+  // 코스가 6개 이하면 칩만, 많으면 선택 상자만 보여서 어느 쪽이든 .courselink 바로 다음이 간격입니다.
   const gap = await page.evaluate(() => {
-    const sel = document.querySelector("#courseSelect");
-    const next = sel?.closest(".field")?.nextElementSibling as HTMLElement | null;
+    const link = document.querySelector(".courselink");
+    const next = link?.nextElementSibling as HTMLElement | null;
     return next ? next.getBoundingClientRect().height : null;
   });
   expect(gap).toBe(12);

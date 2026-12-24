@@ -14,6 +14,8 @@
     --bg:#FFFFFF; --surface:#F2F4F5; --surface-2:#E4E7EA; --line:#E2E5E8;
     --fg:#14161A; --muted:#5B626B; --faint:#5B626B;
     --act-bg:#14161A; --act-fg:#FFFFFF;
+    /* 흰 배경에서 글자로 쓰면 대비가 부족해서, 밝은 화면에서만 더 진한 값을 씁니다(4.5:1 이상) */
+    --warn:#8A5500; --good:#167C3C;
     color-scheme:light;
   }
   .medal-slot.off img{
@@ -43,14 +45,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 body[data-view="home"]::before,body[data-view="tier"]::before{background:transparent}
 .logo{font-family:var(--num);font-weight:700;font-size:19px;letter-spacing:.06em}
 .logo b{color:var(--brand)}
-.who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);min-height:44px}
+.who{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--muted);min-width:44px;min-height:44px}
 .avatar{width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--fg)}
 
 h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .sub{color:var(--muted);font-size:13.5px;margin:0 0 16px}
 
 .card{background:var(--surface);border-radius:18px;padding:16px;margin-bottom:12px}
-.card h3{margin:0 0 12px;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.03em}
+.card h3{margin:0 0 12px;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:.03em}
 
 /* 목록 행 (내 정보 등) */
 .list{border-top:1px solid var(--line);margin-bottom:12px}
@@ -77,7 +79,8 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
   padding:0 4px;margin:-12px -4px 0 0;font-size:15px;font-weight:700;color:var(--muted)}
 .bars{width:100%;display:flex;gap:7px;height:104px;align-items:flex-end;min-width:0}
 .bars.tight{gap:3px}
-.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.bars.tight .bar span{font-size:9px}
+.bar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
 .bar i{width:100%;min-height:4px;background:var(--surface-2);border-radius:5px;transition:height .4s ease}
 .bar.on i{background:var(--fg)}
 .bar.today span{color:var(--fg);font-weight:800}
@@ -222,23 +225,22 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* buttons */
 .btn{display:block;width:100%;background:var(--act-bg);color:var(--act-fg);font-weight:900;font-size:15px;padding:14px;border-radius:14px;text-align:center;text-decoration:none}
 .btn.ghost{background:var(--surface-2);color:var(--fg);font-weight:700}
-.btn.sm{padding:10px;font-size:13.5px;border-radius:11px}
+.btn.sm{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px;font-size:13.5px;border-radius:11px}
 .btn[disabled]{opacity:.5;cursor:default}
 .row2{display:flex;gap:8px}
 .row2>*{flex:1}
 
 /* form */
 .field{margin-bottom:12px}
-.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
 .field input,.field select,.field textarea{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px;font-size:16px}
 .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--fg);outline:none}
 .field textarea{resize:vertical;min-height:62px}
-.field .hint{font-size:11.5px;color:var(--faint);margin-top:5px}
 .field.cap-missing input{border-color:var(--warn)}
-.field .hint.ok{color:var(--good)}
+.hint-badge{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:var(--good)}
 .trio{display:flex;gap:8px;align-items:center}
-.trio input{text-align:center;font-family:var(--num)}
-.trio em{font-style:normal;color:var(--faint);font-size:12px}
+.trio input{flex:1;min-width:72px;padding-left:6px;padding-right:6px;text-align:center;font-family:var(--num)}
+.trio em{flex:none;font-style:normal;color:var(--faint);font-size:12px}
 .err{color:var(--warn);font-size:12.5px;margin:-4px 0 10px}
 
 /* 기록 추가 — 선택 시트(캡처/직접 입력) */
@@ -267,10 +269,15 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .seg button{flex:none;padding:6px 13px;border-radius:99px;background:var(--surface-2);color:var(--muted);font-size:13px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 .seg button[aria-pressed="true"]{background:var(--act-bg);color:var(--act-fg)}
 
+.linklike{display:inline-flex;align-items:center;min-height:44px}
+
+.courselink{margin:-2px 0 12px}
+.courselink a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none;font-size:13.5px}
+.courselink a:active{opacity:.7}
+
 /* rank */
-.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.rank li{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:11px;font-size:14px}
-.rank li:nth-child(odd){background:var(--surface-2)}
+.rank{list-style:none;margin:0 0 12px;padding:0;border-top:1px solid var(--line)}
+.rank li{display:flex;align-items:center;gap:10px;min-height:56px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:14px}
 .rank li b.n{font-family:var(--num);color:var(--fg);font-weight:700;min-width:18px}
 .rank li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rank li .tm{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700}
@@ -282,10 +289,10 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .pct span{font-size:12.5px;color:var(--muted)}
 
 .cta{margin-bottom:14px}
-.cta .note{font-size:11.5px;color:var(--faint);text-align:center;padding-top:7px;line-height:1.5}
+.cta .note{font-size:13px;color:var(--faint);text-align:center;padding-top:7px;line-height:1.5}
 
 /* 랭킹 탭 — 내 순위(기록이 올라가 있을 때만) */
-.myrank{text-align:center;margin-bottom:18px}
+.myrank{text-align:left;margin-bottom:18px}
 .myrank .mr-sub{display:block;font-size:14px;color:var(--muted);font-weight:700}
 .myrank .mr-num{display:block;font-family:var(--num);font-size:58px;font-weight:900;letter-spacing:-.04em}
 
@@ -321,8 +328,7 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .dday.past{background:var(--surface-2);color:var(--muted)}
 /* 홈의 다음 대회 카드 — 배지 없이 큰 숫자로 */
 .dday-num{flex:none;font-family:var(--num);font-weight:900;font-size:30px}
-.xbtn{position:relative;flex:none;color:var(--faint);font-size:17px;padding:2px 6px;line-height:1}
-.xbtn::after{content:"";position:absolute;inset:-12px}
+.xbtn{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--faint);font-size:17px;line-height:1}
 .xbtn:active{color:var(--warn)}
 @media(hover:hover){.xbtn:hover{color:var(--warn)}}
 

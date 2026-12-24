@@ -32,8 +32,15 @@ function CourseSel() {
           <option value={c.slug} key={c.slug}>{c.name} · {(c.official_distance_m / 1000).toFixed(1)}km</option>
         ))}
       </select>
-      <p className="hint"><a href="courses.html" target="_blank" rel="noopener">코스별 거리·출발점 안내 보기</a></p>
     </div>
+  );
+}
+
+function CourseLink() {
+  const { COURSES } = useApp();
+  if (!(COURSES || []).length) return null;
+  return (
+    <p className="courselink"><a href="courses.html" target="_blank" rel="noopener">코스별 거리·출발점 안내 보기</a></p>
   );
 }
 
@@ -162,19 +169,20 @@ function Board() {
 
   return (
     <div id="boardBox">
-      <CtaBlock />
-      <CalcCard />
-      {tierSeg}
       {head}
+      {tierSeg}
+      {!mine && <CtaBlock />}
       {body}
+      {mine && <CtaBlock />}
+      <CalcCard />
       <div className="tip flat">
         실제로 뛴 거리가 조금씩 달라서, {coKm().toFixed(1)}km 기준으로 환산한 기록으로 줄을 세워요.{" "}
-        <button type="button" style={{ textDecoration: "underline", fontWeight: 700 }} onClick={() => openSheet({ type: "norm" })}>왜 환산하나요?</button>
+        <button className="linklike" type="button" style={{ textDecoration: "underline", fontWeight: 700 }} onClick={() => openSheet({ type: "norm" })}>왜 환산하나요?</button>
       </div>
       <div className="tip flat">기록은 자기 신고 기반이에요. 아직 자동으로 검증하진 않아요.</div>
       {A.token && A.nick && (
         <p className="foot">
-          <button type="button" style={{ color: "var(--faint)", textDecoration: "underline" }} onClick={() => signOut()}>로그아웃</button>
+          <button className="linklike" type="button" style={{ color: "var(--faint)", textDecoration: "underline" }} onClick={() => signOut()}>로그아웃</button>
         </p>
       )}
     </div>
@@ -197,7 +205,7 @@ function OfflineBanner() {
 }
 
 function RankBody() {
-  const { A, BOARD, boardError, online, mutateA } = useApp();
+  const { A, COURSES, BOARD, boardError, online, mutateA } = useApp();
   // 저장소에는 바로 지우되, 화면에는 이 화면을 떠날 때까지(컴포넌트가 다시 마운트될 때까지) 남겨 둡니다.
   const [flash] = useState(() => A.flash);
   useEffect(() => {
@@ -208,12 +216,14 @@ function RankBody() {
     return <div className="empty"><b>랭킹은 준비 중이에요</b>곧 열어요. 그때까지는 내 기록끼리만 비교해요.</div>;
   }
   const stillLoading = !BOARD && !boardError && online;
+  // 코스가 적으면 칩, 많으면 선택 상자만 — 둘 다 보여주면 같은 일을 두 번 하게 됩니다.
+  const many = (COURSES || []).length > 6;
   return (
     <>
       {flash && <><div className="tip bad">{flash}</div><div style={{ height: 12 }} /></>}
       <OfflineBanner />
-      <CourseChips />
-      <CourseSel />
+      {many ? <CourseSel /> : <CourseChips />}
+      <CourseLink />
       <div style={{ height: 12 }} />
       {BOARD ? <Board /> : (stillLoading ? <div className="empty">불러오는 중이에요…</div> : null)}
     </>

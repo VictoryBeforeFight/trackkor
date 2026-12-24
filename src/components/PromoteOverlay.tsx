@@ -77,7 +77,7 @@ export default function PromoteOverlay({ grade, score, isFirst }: { grade: Grade
   return (
     <div className="promo-scrim" role="dialog" aria-modal="true">
       <div className="promo-flood" ref={floodRef} />
-      <button className="promo-x" type="button" aria-label="닫기" onClick={() => closePromote()}>&times;</button>
+      <button className="promo-x" type="button" aria-label="닫기" style={{ color: art.on }} onClick={() => closePromote()}>&times;</button>
       <div className="promo-stage">
         <canvas className="promo-medal" ref={cvRef} width={840} height={840} aria-hidden="true" />
       </div>

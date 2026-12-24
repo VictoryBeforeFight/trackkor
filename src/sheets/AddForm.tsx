@@ -209,12 +209,17 @@ export default function AddForm({ run }: { run?: Run }) {
     maybeShowTierUp(beforeTier);
   }
 
-  const title = r.id ? "기록 수정" : viaCapture ? "이 기록이 맞나요?" : "직접 입력";
+  // 캡처를 시도했는데 아무 칸도 못 읽었으면(도구를 못 받았거나, 사진에서 아무것도 못 읽었거나)
+  // "읽은 값을 확인하라"는 화면 대신 처음부터 직접 입력하라고 안내합니다.
+  const captureFailed = viaCapture && capturedKeys.size === 0;
+  const title = r.id ? "기록 수정" : captureFailed ? "직접 입력해 주세요" : viaCapture ? "이 기록이 맞나요?" : "직접 입력";
   const subtitle = r.id
     ? "거리와 시간만 넣으면 페이스는 자동으로 계산해요."
-    : viaCapture
-      ? "캡처에서 읽은 값이에요. 틀린 곳이 있으면 고쳐 주세요."
-      : "거리와 시간만 넣으면 페이스는 자동으로 계산해요.";
+    : captureFailed
+      ? captureWarn || "사진에서 값을 읽지 못했어요."
+      : viaCapture
+        ? "캡처에서 읽은 값이에요. 틀린 곳이 있으면 고쳐 주세요."
+        : "거리와 시간만 넣으면 페이스는 자동으로 계산해요.";
 
   return (
     <Sheet>
@@ -246,6 +251,11 @@ export default function AddForm({ run }: { run?: Run }) {
       )}
 
       <div className="addflow" style={{ display: phase === "confirm" ? "block" : "none" }}>
+        {viaCapture && (
+          <button className="btn ghost sm" type="button" style={{ marginBottom: 12 }} onClick={() => fileInput.current?.click()}>
+            다른 사진 고르기
+          </button>
+        )}
         <h2>{title}</h2>
         <p className="meta">{subtitle}</p>
         {r.id && S.submitted[r.id] && (
@@ -255,29 +265,25 @@ export default function AddForm({ run }: { run?: Run }) {
           </>
         )}
         {capturePreserved && <p className="meta">{capturePreserved}</p>}
-        {captureWarn && <p className="err">{captureWarn}</p>}
+        {captureWarn && !captureFailed && <p className="err">{captureWarn}</p>}
         {captureTip && <p className="meta">{captureTip}</p>}
         <form onSubmit={onSubmit}>
           <div className={missingKeys.has("date") ? "field cap-missing" : "field"}>
-            <label htmlFor="fDate">날짜</label>
+            <label htmlFor="fDate">날짜{capturedKeys.has("date") && <span className="hint-badge">읽음</span>}</label>
             <input ref={fDate} id="fDate" type="date" defaultValue={r.date || todayISO()} onInput={() => onFieldEdited("date")} />
-            {capturedKeys.has("date") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
           </div>
-          <div className="field2">
-            <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
-              <label htmlFor="fKm">거리 (km)</label>
-              <input ref={fKm} id="fKm" type="number" step="0.01" min="0.1" max="300" inputMode="decimal" defaultValue={r.km || ""} required onInput={() => onFieldEdited("dist")} />
-            </div>
-            <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
-              <label htmlFor="fH">시간</label>
-              <div className="trio">
-                <input ref={fH} id="fH" type="number" min="0" max="23" inputMode="numeric" defaultValue={h0} aria-label="시" onInput={() => onFieldEdited("dist")} /><em>시</em>
-                <input ref={fM} id="fM" type="number" min="0" max="59" inputMode="numeric" defaultValue={m0} aria-label="분" onInput={() => onFieldEdited("dist")} /><em>분</em>
-                <input ref={fS} id="fS" type="number" min="0" max="59" inputMode="numeric" defaultValue={s0} aria-label="초" onInput={() => onFieldEdited("dist")} /><em>초</em>
-              </div>
+          <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
+            <label htmlFor="fKm">거리 (km){capturedKeys.has("dist") && <span className="hint-badge">읽음</span>}</label>
+            <input ref={fKm} id="fKm" type="number" step="0.01" min="0.1" max="300" inputMode="decimal" defaultValue={r.km || ""} required onInput={() => onFieldEdited("dist")} />
+          </div>
+          <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
+            <label htmlFor="fH">시간{capturedKeys.has("dist") && <span className="hint-badge">읽음</span>}</label>
+            <div className="trio">
+              <input ref={fH} id="fH" type="number" min="0" max="23" inputMode="numeric" defaultValue={h0} aria-label="시" onInput={() => onFieldEdited("dist")} /><em>시</em>
+              <input ref={fM} id="fM" type="number" min="0" max="59" inputMode="numeric" defaultValue={m0} aria-label="분" onInput={() => onFieldEdited("dist")} /><em>분</em>
+              <input ref={fS} id="fS" type="number" min="0" max="59" inputMode="numeric" defaultValue={s0} aria-label="초" onInput={() => onFieldEdited("dist")} /><em>초</em>
             </div>
           </div>
-          {capturedKeys.has("dist") && <p className="hint ok" style={{ marginTop: -8 }}>캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
           <div className="field2">
             <div className="field">
               <label htmlFor="fCourse">코스</label>
@@ -289,11 +295,10 @@ export default function AddForm({ run }: { run?: Run }) {
               </datalist>
             </div>
             <div className="field">
-              <label htmlFor="fHr">평균 심박 (선택)</label>
+              <label htmlFor="fHr">평균 심박 (선택){capturedKeys.has("hr") && <span className="hint-badge">읽음</span>}</label>
               <input ref={fHr} id="fHr" type="number" min="60" max="230" inputMode="numeric" defaultValue={r.hr || ""} onInput={() => onFieldEdited("hr")} />
             </div>
           </div>
-          {capturedKeys.has("hr") && <p className="hint ok" style={{ marginTop: -8 }}>캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
           <div className="field">
             <label htmlFor="fNote">메모 (선택)</label>
             <textarea ref={fNote} id="fNote" defaultValue={r.note || ""} />

@@ -136,7 +136,7 @@ function PeriodChart({ period, now, runs }: { period: Period; now: Date; runs: R
         {days.map((d, i) => (
           <div key={i} className={"bar" + (d.km > 0 ? " on" : "") + (d.today ? " today" : "")}>
             <i style={{ height: (d.km > 0 ? Math.max(6, (d.km / max) * 100) : 0) + "%" }} />
-            {d.mark != null && <span>{d.mark}</span>}
+            <span style={{ visibility: d.mark != null ? "visible" : "hidden" }}>{d.mark ?? 0}</span>
           </div>
         ))}
       </div>
