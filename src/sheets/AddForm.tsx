@@ -3,8 +3,11 @@ import { todayISO } from "../lib/date";
 import { uid, useApp } from "../state/AppContext";
 import { computeTier, type Run } from "../lib/tier";
 import Sheet from "../components/Sheet";
+import { PhoneIllus } from "../components/Icons";
 import { CaptureCancelled, CaptureToolUnavailable, startCapture, type CaptureHandle } from "../lib/ocr/capture";
 import { decideCaptureStart, FIELD_LABEL, shouldLockOnEdit, type FieldKey } from "../lib/ocr/fields";
+
+type Phase = "picker" | "reading" | "confirm";
 
 export default function AddForm({ run }: { run?: Run }) {
   const { S, COURSES, mutateS, closeSheet, maybeShowTierUp } = useApp();
@@ -13,6 +16,9 @@ export default function AddForm({ run }: { run?: Run }) {
   const h0 = Math.floor(sec0 / 3600);
   const m0 = Math.floor((sec0 % 3600) / 60);
   const s0 = sec0 % 60;
+
+  const [phase, setPhase] = useState<Phase>(r.id ? "confirm" : "picker");
+  const [viaCapture, setViaCapture] = useState(false);
 
   const fDate = useRef<HTMLInputElement>(null);
   const fCourse = useRef<HTMLInputElement>(null);
@@ -64,6 +70,7 @@ export default function AddForm({ run }: { run?: Run }) {
     e.target.value = "";
     if (!file) return;
     captureHandle.current?.cancel();
+    setPhase("reading");
 
     // 캡처 소유 칸(everCapturedRef)은, 사용자가 고쳤어도 새 캡처를 시작하는 지금 원래
     // 값으로 되돌립니다. 이번 캡처가 못 읽으면 앞 사진 값이 섞여 남지 않도록. 캡처가
@@ -139,6 +146,8 @@ export default function AddForm({ run }: { run?: Run }) {
           ? "4.9km 미만이라 러닝 티어 집계에는 안 들어가요."
           : null,
       );
+      setViaCapture(true);
+      setPhase("confirm");
     } catch (e) {
       if (e instanceof CaptureCancelled) return;
       if (e instanceof CaptureToolUnavailable) {
@@ -146,6 +155,8 @@ export default function AddForm({ run }: { run?: Run }) {
       } else {
         setCaptureWarn("사진을 읽는 중 문제가 생겼어요. 숫자·날짜가 잘 보이는 사진으로 다시 시도해 주세요.");
       }
+      setViaCapture(true);
+      setPhase("confirm");
     } finally {
       if (captureHandle.current === handle) {
         captureHandle.current = null;
@@ -158,6 +169,7 @@ export default function AddForm({ run }: { run?: Run }) {
     captureHandle.current?.cancel();
     captureHandle.current = null;
     setCapturing(false);
+    setPhase("picker");
   }
 
   const courseNames = Array.from(new Set(S.runs.filter((x) => x.course).map((x) => x.course)));
@@ -197,92 +209,108 @@ export default function AddForm({ run }: { run?: Run }) {
     maybeShowTierUp(beforeTier);
   }
 
+  const title = r.id ? "기록 수정" : viaCapture ? "이 기록이 맞나요?" : "직접 입력";
+  const subtitle = r.id
+    ? "거리와 시간만 넣으면 페이스는 자동으로 계산해요."
+    : viaCapture
+      ? "캡처에서 읽은 값이에요. 틀린 곳이 있으면 고쳐 주세요."
+      : "거리와 시간만 넣으면 페이스는 자동으로 계산해요.";
+
   return (
     <Sheet>
-      <h2>{r.id ? "기록 수정" : "기록 추가"}</h2>
-      <p className="meta">거리와 시간만 넣으면 페이스는 자동으로 계산해요.</p>
-      {r.id && S.submitted[r.id] && (
+      <input ref={fileInput} type="file" accept="image/*" hidden onChange={onCaptureFile} />
+
+      {phase === "picker" && (
         <>
-          <div className="tip bad">랭킹에 올린 기록이에요. 여기서 고쳐도 랭킹 기록은 바뀌지 않아요.</div>
-          <div style={{ height: 12 }} />
+          <h2>기록 추가</h2>
+          <button className="add-capture" type="button" onClick={() => fileInput.current?.click()}>
+            <span className="cc-t">
+              <b>캡처로 채우기</b>
+              <span>운동 앱 화면을 고르면 숫자를 읽어 넣어요</span>
+            </span>
+            <PhoneIllus />
+          </button>
+          <p className="add-note">처음 쓸 때는 사진 읽기 도구(약 6MB)를 한 번 받아요.</p>
+          <button className="add-direct" type="button" onClick={() => setPhase("confirm")}>직접 입력</button>
+          <p className="add-privacy">사진은 휴대폰 안에서만 읽고 어디에도 보내지 않아요.</p>
         </>
       )}
-      <form onSubmit={onSubmit}>
-        {!r.id && (
-          <div className="field">
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={onCaptureFile}
-            />
-            <button
-              className="btn ghost sm" type="button"
-              disabled={capturing}
-              onClick={() => fileInput.current?.click()}
-            >{capturing ? "사진 읽는 중…" : "캡처로 채우기"}</button>
-            {capturing && (
-              <p className="meta">
-                {Math.round(captureProgress * 100)}%
-                {" · "}
-                <button type="button" className="btn ghost sm" onClick={cancelCapture} style={{ padding: "2px 10px" }}>취소</button>
-              </p>
-            )}
-            <p className="meta">운동 앱 결과 화면 사진에서 날짜·거리·시간·평균 심박을 읽어서 채워요. 사진은 이 기기 안에서만 분석하고 어디로도 보내지 않아요. 처음 쓸 때는 읽기 도구(약 6MB)를 한 번 받아요. 예상 값이니 저장 전에 한 번 확인해 주세요.</p>
-            {capturePreserved && <p className="meta">{capturePreserved}</p>}
-            {captureWarn && <p className="err">{captureWarn}</p>}
-            {captureTip && <p className="meta">{captureTip}</p>}
-          </div>
-        )}
-        <div className={missingKeys.has("date") ? "field cap-missing" : "field"}>
-          <label htmlFor="fDate">날짜</label>
-          <input ref={fDate} id="fDate" type="date" defaultValue={r.date || todayISO()} onInput={() => onFieldEdited("date")} />
-          {capturedKeys.has("date") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
-        </div>
-        <div className="field">
-          <label htmlFor="fCourse">코스</label>
-          <input ref={fCourse} id="fCourse" list="courseList" placeholder="예: 탄천, 한강" defaultValue={r.course || ""} />
-          <datalist id="courseList">
-            {courseNames.map((c) => <option value={c} key={c} />)}
-            <option value="한강" /><option value="탄천" /><option value="올림픽공원" /><option value="트레드밀" />
-            {(COURSES || []).map((c) => <option value={c.name} key={c.id} />)}
-          </datalist>
-        </div>
-        <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
-          <label htmlFor="fKm">거리 (km)</label>
-          <input ref={fKm} id="fKm" type="number" step="0.01" min="0.1" max="300" inputMode="decimal" defaultValue={r.km || ""} required onInput={() => onFieldEdited("dist")} />
-        </div>
-        <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
-          <label htmlFor="fH">시간</label>
-          <div className="trio">
-            <input ref={fH} id="fH" type="number" min="0" max="23" inputMode="numeric" defaultValue={h0} aria-label="시" onInput={() => onFieldEdited("dist")} /><em>시</em>
-            <input ref={fM} id="fM" type="number" min="0" max="59" inputMode="numeric" defaultValue={m0} aria-label="분" onInput={() => onFieldEdited("dist")} /><em>분</em>
-            <input ref={fS} id="fS" type="number" min="0" max="59" inputMode="numeric" defaultValue={s0} aria-label="초" onInput={() => onFieldEdited("dist")} /><em>초</em>
-          </div>
-          {capturedKeys.has("dist") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
-        </div>
-        <div className="field">
-          <label htmlFor="fHr">평균 심박 (선택)</label>
-          <input ref={fHr} id="fHr" type="number" min="60" max="230" inputMode="numeric" defaultValue={r.hr || ""} onInput={() => onFieldEdited("hr")} />
-          {capturedKeys.has("hr") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
-        </div>
-        <div className="field">
-          <label htmlFor="fNote">메모 (선택)</label>
-          <textarea ref={fNote} id="fNote" defaultValue={r.note || ""} />
-        </div>
-        <p className="err" hidden={!err}>{err}</p>
-        <button className="btn" type="submit">저장</button>
-        {r.id && (
+
+      {phase === "reading" && (
+        <>
+          <h2>사진 읽는 중</h2>
+          <div className="readbar"><i style={{ width: Math.round(captureProgress * 100) + "%" }} /></div>
+          <p className="meta">거리와 시간을 확인하고 있어요</p>
+          <button className="btn ghost sm" type="button" onClick={cancelCapture}>취소</button>
+        </>
+      )}
+
+      <div className="addflow" style={{ display: phase === "confirm" ? "block" : "none" }}>
+        <h2>{title}</h2>
+        <p className="meta">{subtitle}</p>
+        {r.id && S.submitted[r.id] && (
           <>
-            <div style={{ height: 8 }} />
-            <button
-              className="btn ghost sm" type="button"
-              onClick={() => { mutateS((s) => { s.runs = s.runs.filter((x) => x.id !== r.id); }); closeSheet(); }}
-            >이 기록 삭제</button>
+            <div className="tip bad">랭킹에 올린 기록이에요. 여기서 고쳐도 랭킹 기록은 바뀌지 않아요.</div>
+            <div style={{ height: 12 }} />
           </>
         )}
-      </form>
+        {capturePreserved && <p className="meta">{capturePreserved}</p>}
+        {captureWarn && <p className="err">{captureWarn}</p>}
+        {captureTip && <p className="meta">{captureTip}</p>}
+        <form onSubmit={onSubmit}>
+          <div className={missingKeys.has("date") ? "field cap-missing" : "field"}>
+            <label htmlFor="fDate">날짜</label>
+            <input ref={fDate} id="fDate" type="date" defaultValue={r.date || todayISO()} onInput={() => onFieldEdited("date")} />
+            {capturedKeys.has("date") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
+          </div>
+          <div className="field2">
+            <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
+              <label htmlFor="fKm">거리 (km)</label>
+              <input ref={fKm} id="fKm" type="number" step="0.01" min="0.1" max="300" inputMode="decimal" defaultValue={r.km || ""} required onInput={() => onFieldEdited("dist")} />
+            </div>
+            <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
+              <label htmlFor="fH">시간</label>
+              <div className="trio">
+                <input ref={fH} id="fH" type="number" min="0" max="23" inputMode="numeric" defaultValue={h0} aria-label="시" onInput={() => onFieldEdited("dist")} /><em>시</em>
+                <input ref={fM} id="fM" type="number" min="0" max="59" inputMode="numeric" defaultValue={m0} aria-label="분" onInput={() => onFieldEdited("dist")} /><em>분</em>
+                <input ref={fS} id="fS" type="number" min="0" max="59" inputMode="numeric" defaultValue={s0} aria-label="초" onInput={() => onFieldEdited("dist")} /><em>초</em>
+              </div>
+            </div>
+          </div>
+          {capturedKeys.has("dist") && <p className="hint ok" style={{ marginTop: -8 }}>캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
+          <div className="field2">
+            <div className="field">
+              <label htmlFor="fCourse">코스</label>
+              <input ref={fCourse} id="fCourse" list="courseList" placeholder="예: 탄천, 한강" defaultValue={r.course || ""} />
+              <datalist id="courseList">
+                {courseNames.map((c) => <option value={c} key={c} />)}
+                <option value="한강" /><option value="탄천" /><option value="올림픽공원" /><option value="트레드밀" />
+                {(COURSES || []).map((c) => <option value={c.name} key={c.id} />)}
+              </datalist>
+            </div>
+            <div className="field">
+              <label htmlFor="fHr">평균 심박 (선택)</label>
+              <input ref={fHr} id="fHr" type="number" min="60" max="230" inputMode="numeric" defaultValue={r.hr || ""} onInput={() => onFieldEdited("hr")} />
+            </div>
+          </div>
+          {capturedKeys.has("hr") && <p className="hint ok" style={{ marginTop: -8 }}>캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
+          <div className="field">
+            <label htmlFor="fNote">메모 (선택)</label>
+            <textarea ref={fNote} id="fNote" defaultValue={r.note || ""} />
+          </div>
+          <p className="err" hidden={!err}>{err}</p>
+          <button className="btn" type="submit">저장</button>
+          {r.id && (
+            <>
+              <div style={{ height: 8 }} />
+              <button
+                className="btn ghost sm" type="button"
+                onClick={() => { mutateS((s) => { s.runs = s.runs.filter((x) => x.id !== r.id); }); closeSheet(); }}
+              >이 기록 삭제</button>
+            </>
+          )}
+        </form>
+      </div>
     </Sheet>
   );
 }

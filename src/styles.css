@@ -243,6 +243,25 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .trio input{text-align:center;font-family:var(--num)}
 .trio em{font-style:normal;color:var(--faint);font-size:12px}
 .err{color:var(--warn);font-size:12.5px;margin:-4px 0 10px}
+
+/* 기록 추가 — 선택 시트(캡처/직접 입력) */
+.add-capture{display:flex;align-items:center;gap:10px;width:100%;background:var(--brand);color:var(--ink);border-radius:22px;padding:20px;margin-bottom:8px;text-align:left}
+.add-capture .cc-t{flex:1;min-width:0}
+.add-capture .cc-t b{display:block;font-size:23px;font-weight:900;letter-spacing:-.02em;margin-bottom:6px}
+.add-capture .cc-t span{display:block;font-size:14px;font-weight:700;opacity:.78;line-height:1.35}
+.add-capture svg{flex:none}
+.add-note{font-size:13px;color:var(--muted);margin:0 0 20px}
+.add-direct{display:block;width:100%;min-height:54px;background:var(--surface);color:var(--fg);font-weight:700;font-size:16px;border-radius:16px;text-align:center;margin-bottom:16px}
+.add-privacy{font-size:13px;color:var(--faint);text-align:center;margin:0}
+
+/* 기록 추가 — 읽는 중 */
+.readbar{height:10px;border-radius:5px;background:var(--surface-2);overflow:hidden;margin:16px 0 10px}
+.readbar i{display:block;height:100%;background:var(--act-bg)}
+
+/* 기록 추가 — 확인 폼 2열, 큰 입력칸 */
+.field2{display:flex;gap:10px}
+.field2>.field{flex:1;min-width:0}
+.addflow .field input,.addflow .field select{height:54px;font-size:19px;font-weight:700}
 .ok{color:var(--good);font-size:12.5px;margin:-4px 0 10px}
 
 /* segmented */
@@ -306,8 +325,8 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 /* sheet */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end;justify-content:center}
-.sheet{width:100%;max-width:460px;background:var(--surface);border-radius:22px 22px 0 0;
-  padding:20px max(18px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px));
+.sheet{width:100%;max-width:460px;background:var(--bg);border-radius:28px 28px 0 0;
+  padding:22px max(18px,env(safe-area-inset-left,0px)) calc(22px + env(safe-area-inset-bottom,0px));
   max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;animation:up .22s ease}
 @keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}
 .sheet h2{margin:0 0 4px;font-size:20px;font-weight:900;letter-spacing:-.02em}

@@ -19,3 +19,12 @@ export function UserIcon() {
     </svg>
   );
 }
+export function PhoneIllus() {
+  return (
+    <svg viewBox="0 0 48 64" width="48" height="64" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="2" width="40" height="60" rx="8" />
+      <path d="M13 40l7-10 6 6 9-15" />
+      <circle cx="24" cy="54" r="1.6" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
