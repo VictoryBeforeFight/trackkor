@@ -62,6 +62,7 @@ export function loadStorage(): AppStorage {
      기록을 하나라도 직접 추가했으면 seeded가 false라 영향 없습니다. */
   if (S.seeded) {
     S = merge(seed(), { name: S.name, goal: S.goal });
+    saveStorage(S);
   }
   return S;
 }

@@ -3,7 +3,7 @@ import { avgPace, diffWord, fmtPace, fmtTime, sumKm } from "../lib/pace";
 import { sorted } from "../lib/runs";
 import { TIER_ART, computeTier, hasTierProfile, tierImg, tierStep } from "../lib/tier";
 import { trackTier } from "../lib/analytics";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useApp } from "../state/AppContext";
 import RunRow from "../components/RunRow";
 import SeedBanner from "../components/SeedBanner";
@@ -46,7 +46,20 @@ function MonthCard({ runs }: { runs: ReturnType<typeof sorted> }) {
 
 function TierCard() {
   const { S, mutateS, openSheet } = useApp();
-  if (!hasTierProfile(S.tierGender, S.tierBirthYear)) {
+  const hasProfile = hasTierProfile(S.tierGender, S.tierBirthYear);
+  const t = hasProfile ? computeTier(S.runs, S.tierGender, S.tierBirthYear) : null;
+
+  // 티어 카드에 실제 점수가 처음 보이는 순간의 노출 이벤트 — maybeShowTierUp과 같은 플래그를 씀
+  // (아직 첫 티어가 없으면 t===null이라 노출 이벤트는 쏘지 않음)
+  useEffect(() => {
+    if (t && !S.tierResultSeen) {
+      mutateS((s) => { s.tierResultSeen = true; });
+      trackTier("result");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!t, S.tierResultSeen]);
+
+  if (!hasProfile) {
     return (
       <button className="card tiercard" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>
         <div className="tc-top">
@@ -56,7 +69,6 @@ function TierCard() {
       </button>
     );
   }
-  const t = computeTier(S.runs, S.tierGender, S.tierBirthYear);
   if (!t) {
     return (
       <button className="card tiercard" type="button" onClick={() => openSheet({ type: "add" })}>
@@ -66,9 +78,6 @@ function TierCard() {
         </div>
       </button>
     );
-  }
-  if (!S.tierResultSeen) {
-    mutateS((s) => { s.tierResultSeen = true; });
   }
   const art = TIER_ART[t.grade.family];
   const color = art.ui;
