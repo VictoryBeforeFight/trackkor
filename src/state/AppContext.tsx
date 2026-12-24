@@ -57,6 +57,7 @@ interface Ctx {
   maybeShowTierUp: (beforeTier: ReturnType<typeof computeTier>) => boolean;
   startSubmit: (id: string) => void;
   signOut: () => void;
+  saveFailed: boolean;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -75,6 +76,8 @@ function getHash(): string {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [S, setS] = useState<AppStorage>(() => loadStorage());
   const [A, setA] = useState<AuthState>(() => loadAuth());
+  const aRef = useRef(A);
+  aRef.current = A;
   const [CO, setCO] = useState<Course | null>(null);
   const [COURSES, setCOURSES] = useState<Course[] | null>(null);
   const [BOARD, setBOARD] = useState<BoardRow[] | null>(null);
@@ -88,11 +91,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const coName = useCallback(() => (CO && CO.name) || "고구마런", [CO]);
   const coKm = useCallback(() => ((CO && CO.official_distance_m) || 8400) / 1000, [CO]);
 
+  const [saveFailed, setSaveFailed] = useState(false);
   const mutateS = useCallback((fn: (s: AppStorage) => void) => {
     setS((prev) => {
       const next: AppStorage = JSON.parse(JSON.stringify(prev));
       fn(next);
-      saveStorage(next);
+      if (!saveStorage(next)) setSaveFailed(true);
       return next;
     });
   }, []);
@@ -167,12 +171,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadCourseCached(courseSlug()).then((c) => {
         setCO(c);
         if (!c) { alert("코스 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
-        setA((curA) => {
-          if (!curA.token) { const next = { ...curA, pending: id }; saveAuth(next); setSheet({ type: "auth" }); return next; }
-          if (!curA.nick) { const next = { ...curA, pending: id }; saveAuth(next); setSheet({ type: "nick" }); return next; }
-          setSheet({ type: "submit", id });
-          return curA;
-        });
+        // setA의 업데이터 안에서 setSheet를 부르면, React가 업데이터를 아직 안 돌렸을 때
+        // 다음 줄이 옛 상태를 보는 경쟁이 생길 수 있어 — aRef로 최신 A를 밖에서 먼저 읽고 판단합니다.
+        const curA = aRef.current;
+        if (!curA.token) { const next = { ...curA, pending: id }; setA(next); saveAuth(next); setSheet({ type: "auth" }); return; }
+        if (!curA.nick) { const next = { ...curA, pending: id }; setA(next); saveAuth(next); setSheet({ type: "nick" }); return; }
+        setSheet({ type: "submit", id });
       });
     },
     [courseSlug, loadCourseCached]
@@ -195,7 +199,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         let next = cur;
         if (!cur.tierResultSeen) {
           next = { ...cur, tierResultSeen: true };
-          saveStorage(next);
+          if (!saveStorage(next)) setSaveFailed(true);
           trackTier("result");
         } else if (improved) {
           trackTier("up");
@@ -287,18 +291,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // flash는 건드리지 않고, 그 사이(코스 로딩 중) 로그아웃했거나 다시 로그인해서
         // prev.uid가 부팅 때와 달라졌으면 a4(이 체인이 불러온 값)로 덮어쓰지 않습니다 —
         // uid가 그대로일 때만 실제로 불러온 nick을 합치고, pending 제출 시트도 그때만 엽니다.
+        // setA의 업데이터 안에서 openSubmit을 정하면 React가 업데이터를 아직 안 돌렸을 때
+        // 바로 아래 if가 옛 값(null)을 볼 수 있어 — aRef로 최신 A를 밖에서 먼저 읽고 판단합니다.
+        const prev = aRef.current;
+        if (prev.uid !== a4.uid) return;
+        let merged: AuthState = { ...prev, nick: a4.nick };
         let openSubmit: string | null = null;
-        setA((prev) => {
-          if (prev.uid !== a4.uid) return prev;
-          let merged: AuthState = { ...prev, nick: a4.nick };
-          if (merged.pending && merged.token && merged.nick) {
-            openSubmit = merged.pending;
-            const { pending, ...rest } = merged;
-            merged = rest;
-          }
-          saveAuth(merged);
-          return merged;
-        });
+        if (merged.pending && merged.token && merged.nick) {
+          openSubmit = merged.pending;
+          const { pending, ...rest } = merged;
+          merged = rest;
+        }
+        setA(merged);
+        saveAuth(merged);
         if (S.bestMode === "rank") afterRank();
         if (openSubmit) setSheet({ type: "submit", id: openSubmit });
       })
@@ -311,9 +316,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       S, A, CO, COURSES, BOARD, hash, sheet, promote,
       courseSlug, coName, coKm,
       mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote,
-      afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut,
+      afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, hash, sheet, promote, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut]
+    [S, A, CO, COURSES, BOARD, hash, sheet, promote, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

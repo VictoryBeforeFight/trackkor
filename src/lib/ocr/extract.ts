@@ -112,11 +112,18 @@ function heartRateNumberCandidates(words: OcrWord[]): OcrWord[] {
 
 interface LabelPos {
   x0: number;
-  y: number;
+  y0: number;
+  y1: number;
 }
 
 function yCenter(w: OcrWord, imgWidth: number, yOffsetFraction: number): number {
   return (w.y0 + w.y1) / 2 / imgWidth + yOffsetFraction;
+}
+function yTop(w: OcrWord, imgWidth: number, yOffsetFraction: number): number {
+  return w.y0 / imgWidth + yOffsetFraction;
+}
+function yBottom(w: OcrWord, imgWidth: number, yOffsetFraction: number): number {
+  return w.y1 / imgWidth + yOffsetFraction;
 }
 
 /* "심박"이 든 단어를 찾고, "최대"/"최고"가 붙은 건(같은 단어이든 바로 옆 단어이든) 제외합니다.
@@ -139,7 +146,7 @@ function findLabelInWords(words: OcrWord[], imgWidth: number, yOffsetFraction: n
       const ox = o.x0 / imgWidth;
       if (Math.abs(oy - wy) < 0.06 && Math.abs(ox - wx) < 0.2) x0 = Math.min(x0, ox);
     }
-    return { x0, y: wy };
+    return { x0, y0: yTop(w, imgWidth, yOffsetFraction), y1: yBottom(w, imgWidth, yOffsetFraction) };
   }
   return null;
 }
@@ -167,8 +174,15 @@ export function extractHeartRate(input: HeartRateInput): number | null {
   const candidates = heartRateNumberCandidates(input.numberWords).map((w) => ({
     value: parseInt(HR_NUMBER_RE.exec(w.text.trim())![1], 10),
     x0: w.x0 / input.imageWidth,
-    y: yCenter(w, input.imageWidth, 0),
+    y0: yTop(w, input.imageWidth, 0),
+    y1: yBottom(w, input.imageWidth, 0),
   }));
-  const matched = candidates.filter((c) => Math.abs(c.x0 - label!.x0) < 0.04 && Math.abs(c.y - label!.y) < 0.07);
+  // 세로는 중심 거리 대신, 라벨 상자와 숫자 상자 사이의 빈 간격(겹치면 0 이하)을 봅니다 —
+  // 나이키처럼 숫자가 라벨보다 위에 있고 상자가 길면 중심 거리만으로는 떨어져 보일 수 있어서.
+  const matched = candidates.filter((c) => {
+    if (Math.abs(c.x0 - label!.x0) >= 0.04) return false;
+    const gap = Math.max(c.y0 - label!.y1, label!.y0 - c.y1);
+    return gap < 0.09;
+  });
   return matched.length === 1 ? matched[0].value : null;
 }

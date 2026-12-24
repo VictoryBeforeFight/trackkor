@@ -102,6 +102,19 @@ describe("extractHeartRate", () => {
     expect(extractHeartRate(input)).toBe(182);
   });
 
+  it("나이키 실측값: 중심 거리로는 놓치던 182를 상자 사이 간격으로 잡는다(172는 왼쪽 끝 차이로 제외)", () => {
+    // 기획 세션이 실제 캡처에서 잰 비율 좌표. 라벨 x0 0.373, y 1.240~1.274.
+    // 182는 라벨보다 위에 있고 라벨 위로 간격 0.070, x0 차이 0.001.
+    // 172는 같은 행(y는 182와 같음)인데 x0 차이가 0.321이라 제외돼야 함.
+    const primaryKorWords = [word("심박수", 373, 1240, 440, 1274)];
+    const numberWords = [
+      word("182", 374, 1150, 410, 1170),
+      word("172", 694, 1150, 730, 1170),
+    ];
+    const input: HeartRateInput = { numberWords, primaryKorWords, imageWidth: 1000 };
+    expect(extractHeartRate(input)).toBe(182);
+  });
+
   it("심박 라벨이 없으면 null", () => {
     const input: HeartRateInput = {
       numberWords: [word("164BPM", 105, 340, 180, 370)],
