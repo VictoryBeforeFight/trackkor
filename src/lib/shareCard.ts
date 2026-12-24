@@ -1,0 +1,244 @@
+import { TIER_ART, tierImg } from "./tier";
+
+/* 승급 회전. -turn 이미지: 8×8칸에 63장, 정면까지 남은 각도 순서.
+   0~45도는 2.8도 간격, 180도까지 5도 간격, 그 뒤는 9도 간격 — 확정 시안(tier-code)의 TURN/drawTurn 그대로. */
+export const TURN: number[] = (() => {
+  const t: number[] = [];
+  for (let i = 0; i < 16; i++) t.push((i * 45) / 16);
+  for (let i = 0; i < 27; i++) t.push(45 + i * 5);
+  for (let i = 0; i < 20; i++) t.push(180 + i * 9);
+  return t;
+})();
+
+/* left: 정면까지 남은 각도. 정면 칸은 선명한 큰 이미지(still)로 그려서 멈출 때 또렷해집니다 */
+export function drawTurn(cv: HTMLCanvasElement, turn: HTMLImageElement, still: HTMLImageElement, left: number) {
+  const ctx = cv.getContext("2d")!;
+  const W = cv.width;
+  const c = turn.naturalWidth / 8;
+  const d = ((left % 360) + 360) % 360;
+  let i = TURN.length - 1;
+  while (TURN[i] > d) i--;
+  function put(nRaw: number) {
+    const n = nRaw % TURN.length;
+    if (n === 0) ctx.drawImage(still, 0, 0, W, W);
+    else ctx.drawImage(turn, (n % 8) * c, Math.floor(n / 8) * c, c, c, 0, 0, W, W);
+  }
+  ctx.clearRect(0, 0, W, W);
+  ctx.globalAlpha = 1;
+  const to = i + 1 < TURN.length ? TURN[i + 1] : 360;
+  const t = (d - TURN[i]) / (to - TURN[i]);
+  if (d < 45) {
+    put(i + 1);
+    ctx.globalAlpha = 1 - t;
+    put(i);
+    ctx.globalAlpha = 1;
+  } else {
+    put(t < 0.5 ? i : i + 1);
+  }
+}
+
+/* 승급 장면 — 메달이 4바퀴를 빠르게 돌다가 느려지며 3초에 정면으로 멈추고,
+   색은 1~3.6초에 천천히 번지고, 이름·버튼은 2.5~3.1초에 나타납니다.
+   medal: 캔버스, flood: 색이 번지는 div, reveal: 이름·버튼을 함께 감싼 요소, turn/still: 불러온 이미지,
+   family: TIER_ART 키, calm: 움직임 줄이기 여부. 돌려주는 함수를 부르면 멈춥니다 */
+export function playTierUp(
+  medal: HTMLCanvasElement,
+  flood: HTMLDivElement,
+  reveal: HTMLDivElement,
+  turn: HTMLImageElement | null,
+  still: HTMLImageElement,
+  family: string,
+  calm: boolean
+): () => void {
+  flood.style.position = "absolute";
+  medal.style.transform = "none";
+  const art = TIER_ART[family];
+  const box = flood.parentElement!.getBoundingClientRect();
+  const m = medal.getBoundingClientRect();
+  const cx = m.left + m.width / 2 - box.left;
+  const cy = m.top + m.height / 2 - box.top;
+  const R = Math.hypot(Math.max(cx, box.width - cx), Math.max(cy, box.height - cy));
+  const D = (R * 2) / 0.8;
+  flood.style.cssText =
+    "position:absolute;border-radius:50%;pointer-events:none;width:" + D + "px;height:" + D + "px;left:" +
+    (cx - D / 2) + "px;top:" + (cy - D / 2) + "px;background:radial-gradient(closest-side," + art.a + "," + art.b + " 80%," + art.b + "00)";
+  flood.parentElement!.style.background = "#08090B";
+  function part(ms: number, a: number, b: number) { return Math.max(0, Math.min(1, (ms - a) / (b - a))); }
+  function ease(v: number, p: number) { return 1 - Math.pow(1 - v, p); }
+  function set(ms: number) {
+    const left = 1440 * Math.pow(1 - part(ms, 0, 3000), 3);
+    const size = "scale(" + (0.7 + 0.3 * ease(part(ms, 0, 2600), 2)) + ")";
+    // turn 스프라이트가 없으면(늦거나 실패) drawTurn 대신 정지 메달을 CSS rotateY로 같은 궤적으로 돌립니다
+    if (turn) drawTurn(medal, turn, still, left);
+    medal.style.transform = turn ? size : "perspective(900px) " + size + " rotateY(" + -left + "deg)";
+    medal.style.filter = ms < 1300 ? "brightness(" + (0.08 + 0.92 * ease(part(ms, 0, 1300), 2)) + ")" : "none";
+    flood.style.transform = "scale(" + ease(part(ms, 1000, 3600), 1.8) + ")";
+    const v = ease(part(ms, 2500, 3100), 3);
+    reveal.style.opacity = String(v);
+    reveal.style.transform = "translateY(" + (1 - v) * 20 + "px)";
+    reveal.style.pointerEvents = v > 0.5 ? "" : "none";
+    if (ms >= 3600) flood.parentElement!.style.background = art.b;
+  }
+  // turn이 없을 때 set()은 drawTurn을 건너뛰므로, 캔버스에 정지 메달을 미리 그려 둡니다(움직임 줄이기 포함)
+  if (!turn) {
+    const sx = medal.getContext("2d")!;
+    sx.clearRect(0, 0, medal.width, medal.height);
+    sx.drawImage(still, 0, 0, medal.width, medal.height);
+  }
+  if (calm) { set(1e4); return () => {}; }
+  let id = 0;
+  let t0: number | null = null;
+  set(0);
+  id = requestAnimationFrame(function step(n) {
+    if (t0 === null) t0 = n;
+    set(n - t0);
+    if (n - t0 < 3600) id = requestAnimationFrame(step);
+  });
+  return () => cancelAnimationFrame(id);
+}
+
+export function drawCover(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { width: number; height: number }, x: number, y: number, w: number, h: number) {
+  const ir = img.width / img.height;
+  const dr = w / h;
+  let sx: number, sy: number, sw: number, sh: number;
+  if (ir > dr) { sh = img.height; sw = sh * dr; sx = (img.width - sw) / 2; sy = 0; }
+  else { sw = img.width; sh = sw / dr; sx = 0; sy = (img.height - sh) / 2; }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+
+export function loadImg(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/* 공유 카드 — 좌표·크기·그림자까지 확정 시안 그대로.
+   글자는 위 250px·아래 340px 밖에 있어 인스타 스토리 UI와 안 겹칩니다.
+   photoImg가 있으면 사진 카드(갈무리한 러닝 사진 배경 + 작은 메달), 없으면 색 카드(티어 색 배경 + 큰 메달). */
+export function drawTierCard(name: string, score: number, medalImg: HTMLImageElement | null, photoImg: HTMLImageElement | null): HTMLCanvasElement {
+  const family = name.split(" ")[0];
+  const art = TIER_ART[family];
+  const cv = document.createElement("canvas");
+  const W = 1080, H = 1920;
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext("2d")!;
+  const on = photoImg ? "#FFFFFF" : art.on;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.textBaseline = "alphabetic";
+  if (photoImg) {
+    drawCover(ctx, photoImg, 0, 0, W, H);
+    const gb = ctx.createLinearGradient(0, 900, 0, 1600);
+    gb.addColorStop(0, "rgba(0,0,0,0)");
+    gb.addColorStop(1, "rgba(0,0,0,.78)");
+    ctx.fillStyle = gb;
+    ctx.fillRect(0, 0, W, H);
+    const gt = ctx.createLinearGradient(0, 0, 0, 460);
+    gt.addColorStop(0, "rgba(0,0,0,.4)");
+    gt.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gt;
+    ctx.fillRect(0, 0, W, 460);
+  } else {
+    const g = ctx.createRadialGradient(540, 800, 0, 540, 800, 1250);
+    g.addColorStop(0, art.a);
+    g.addColorStop(1, art.b);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.45)";
+  if (medalImg) {
+    if (photoImg) { ctx.shadowBlur = 40; ctx.shadowOffsetY = 20; ctx.drawImage(medalImg, 38, 930, 400, 400); }
+    else { ctx.shadowBlur = 80; ctx.shadowOffsetY = 64; ctx.drawImage(medalImg, 20, 256, 1040, 1040); }
+  }
+  ctx.restore();
+  ctx.fillStyle = on;
+  ctx.textAlign = "left";
+  ctx.font = "700 52px 'Pretendard Variable',sans-serif";
+  ctx.fillText("TRACK.", 72, 302);
+  ctx.textAlign = "right";
+  ctx.font = "500 34px 'Pretendard Variable',sans-serif";
+  ctx.fillText("trackkor.vercel.app", W - 72, 300);
+  let fs = 190;
+  ctx.textAlign = "left";
+  if ("letterSpacing" in ctx) (ctx as any).letterSpacing = "-9px";
+  do {
+    ctx.font = "700 " + fs + "px 'Pretendard Variable',sans-serif";
+    fs -= 6;
+  } while (ctx.measureText(name).width > 640);
+  ctx.fillText(name, 64, 1486);
+  if ("letterSpacing" in ctx) (ctx as any).letterSpacing = "0px";
+  ctx.textAlign = "right";
+  ctx.font = "500 84px 'Pretendard Variable',sans-serif";
+  ctx.fillText(score + "점", W - 72, 1486);
+  ctx.textAlign = "left";
+  ctx.font = "500 38px 'Pretendard Variable',sans-serif";
+  ctx.fillText("많이 뛴 거 말고, 진짜 실력은 몇 티어?", 72, 1566);
+  return cv;
+}
+
+export function downloadBlob(blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "track-tier.png";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 1200);
+}
+
+export function shareOrSaveBlob(cv: HTMLCanvasElement, preferShare: boolean) {
+  cv.toBlob((blob) => {
+    if (!blob) return;
+    const canShareFile =
+      preferShare &&
+      (navigator as any).canShare &&
+      (() => {
+        try {
+          return (navigator as any).canShare({ files: [new File([blob], "a.png", { type: "image/png" })] });
+        } catch {
+          return false;
+        }
+      })();
+    if (canShareFile) {
+      const file = new File([blob], "track-tier.png", { type: "image/png" });
+      (navigator as any)
+        .share({ files: [file], title: "TRACK 티어", text: "많이 뛴 거 말고, 진짜 실력은 몇 티어?" })
+        .catch((err: any) => {
+          // 공유 시트를 취소하면 AbortError가 와요 — 이때는 저장하지 않고 그냥 둡니다
+          if (err && err.name !== "AbortError") downloadBlob(blob);
+        });
+    } else {
+      downloadBlob(blob);
+    }
+  }, "image/png");
+}
+
+/* document.fonts.ready는 "지금까지 화면에 실제로 쓰인" 글꼴만 기다려서,
+   카드를 처음 그릴 때(아직 어디에도 안 쓰인 이름·점수·문구 글자)는 글꼴이 안 온 채로 그려질 수 있어요.
+   실패해도(오래된 브라우저, 로드 실패) 카드는 그대로 그려지게 둡니다. */
+export function loadCardFonts(nameAndScore: string, tagline: string): Promise<void> {
+  const fonts = (document as any).fonts;
+  if (!fonts || !fonts.load) return Promise.resolve();
+  return Promise.all([
+    fonts.load("700 80px 'Pretendard Variable'", nameAndScore),
+    fonts.load("500 38px 'Pretendard Variable'", tagline),
+    fonts.load("700 52px 'Pretendard Variable'"),
+    fonts.load("500 34px 'Pretendard Variable'"),
+  ]).then(() => undefined).catch(() => undefined);
+}
+
+/* 색 카드(티어 색 배경 + 큰 메달)를 만들어 바로 공유/저장합니다 */
+export function shareTierColorCard(gradeName: string, score: number, family: string, step: number): Promise<void> {
+  const fonts = loadCardFonts(`${gradeName} ${score}점`, "많이 뛴 거 말고, 진짜 실력은 몇 티어?");
+  return Promise.all([fonts, loadImg(tierImg(family, step))]).then(([, medalImg]) => {
+    const cv = drawTierCard(gradeName, score, medalImg, null);
+    shareOrSaveBlob(cv, true);
+  });
+}

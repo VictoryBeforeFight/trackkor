@@ -2,6 +2,7 @@ import { DOW, addD, iso, inRange, parseD, todayISO, weekStart } from "../lib/dat
 import { avgPace, diffWord, fmtPace, fmtTime, sumKm } from "../lib/pace";
 import { sorted } from "../lib/runs";
 import { TIER_ART, computeTier, hasTierProfile, tierImg, tierStep } from "../lib/tier";
+import { trackTier } from "../lib/analytics";
 import type { ReactNode } from "react";
 import { useApp } from "../state/AppContext";
 import RunRow from "../components/RunRow";
@@ -47,7 +48,7 @@ function TierCard() {
   const { S, mutateS, openSheet } = useApp();
   if (!hasTierProfile(S.tierGender, S.tierBirthYear)) {
     return (
-      <button className="card tiercard" type="button" onClick={() => openSheet({ type: "tierStart" })}>
+      <button className="card tiercard" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>
         <div className="tc-top">
           <span className="tc-cta">많이 뛴 거 말고, 진짜 실력은 몇 티어?</span>
           <span className="tc-chev">&rsaquo;</span>

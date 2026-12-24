@@ -147,6 +147,26 @@ export function computeTier(runs: Run[], tierGender?: Gender | "", tierBirthYear
 }
 /* 지금까지 한 번이라도 찍어본 가장 높은 티어 — 56일 기간 제한 없이 전체 기록에서 계산.
    메달장은 이 값을 기준으로 채우고, 56일 창 밖으로 밀려나 현재 티어가 내려가도 줄어들지 않습니다. */
+export interface MedalSlot {
+  family: string;
+  reached: boolean;
+  step: number;
+  sub: string;
+}
+/* "지금 티어" 라벨은 최고 기록 칸이 아니라 지금(56일 창) 티어 칸에만 붙습니다 — 휴식 중이면 아무 칸에도 안 붙습니다. */
+export function medalShelf(runs: Run[], tierGender?: Gender | "", tierBirthYear?: number): MedalSlot[] {
+  const best = bestEverTier(runs, tierGender, tierBirthYear);
+  const bestIdx = best ? FAMILIES.indexOf(best.family) : -1;
+  const bestStep = best ? tierStep(best.name) : 1;
+  const cur = computeTier(runs, tierGender, tierBirthYear);
+  const curIdx = cur && !cur.resting ? FAMILIES.indexOf(cur.grade.family) : -1;
+  return FAMILIES.map((f, i) => {
+    const reached = i <= bestIdx;
+    const step = i === bestIdx ? bestStep : 1;
+    const sub = i > bestIdx ? `${FAMILY_MIN[f]}점부터` : i === curIdx ? "지금 티어" : "받음";
+    return { family: f, reached, step, sub };
+  });
+}
 export function bestEverTier(runs: Run[], tierGender?: Gender | "", tierBirthYear?: number): GradeInfo | null {
   if (!hasTierProfile(tierGender, tierBirthYear)) return null;
   const gender = tierGender as Gender;

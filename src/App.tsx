@@ -1,6 +1,7 @@
 import { AppProvider, useApp } from "./state/AppContext";
 import Tabs from "./components/Tabs";
 import WhoButton from "./components/WhoButton";
+import PromoteOverlay from "./components/PromoteOverlay";
 import Home from "./views/Home";
 import Runs from "./views/Runs";
 import Best from "./views/Best";
@@ -10,6 +11,16 @@ import DetailSheet from "./sheets/DetailSheet";
 import RaceSheet from "./sheets/RaceSheet";
 import DataSheet from "./sheets/DataSheet";
 import NormSheet from "./sheets/NormSheet";
+import AuthSheet from "./sheets/AuthSheet";
+import NickSheet from "./sheets/NickSheet";
+import ProfileSheet from "./sheets/ProfileSheet";
+import TierStartSheet from "./sheets/TierStartSheet";
+import TierDetailSheet from "./sheets/TierDetailSheet";
+import PickerSheet from "./sheets/PickerSheet";
+import SubmitSheet from "./sheets/SubmitSheet";
+import ResultSheet from "./sheets/ResultSheet";
+import CardPreviewSheet from "./sheets/CardPreviewSheet";
+import PhotoUnreadableSheet from "./sheets/PhotoUnreadableSheet";
 
 const VIEWS: Record<string, React.ComponentType> = { home: Home, runs: Runs, best: Best, race: Race };
 
@@ -28,12 +39,22 @@ function SheetHost() {
     case "race": return <RaceSheet />;
     case "data": return <DataSheet />;
     case "norm": return <NormSheet />;
-    default: return null; // 로그인/티어/랭킹 제출 관련 시트는 다음 커밋에서 연결
+    case "auth": return <AuthSheet />;
+    case "nick": return <NickSheet />;
+    case "profile": return <ProfileSheet />;
+    case "tierStart": return <TierStartSheet />;
+    case "tierDetail": return <TierDetailSheet />;
+    case "picker": return <PickerSheet />;
+    case "submit": return <SubmitSheet id={sheet.id} />;
+    case "result": return <ResultSheet rec={sheet.rec} />;
+    case "cardPreview": return <CardPreviewSheet canvas={sheet.canvas} />;
+    case "photoUnreadable": return <PhotoUnreadableSheet />;
+    default: return null;
   }
 }
 
 function Shell() {
-  const { hash } = useApp();
+  const { hash, promote } = useApp();
   return (
     <div className="app">
       <header className="top">
@@ -44,6 +65,7 @@ function Shell() {
       <p className="foot" id="foot">기록은 이 브라우저에 저장돼요<br />랭킹에 올린 기록만 서버에 보관돼요</p>
       <Tabs current={hash} />
       <div id="modal"><SheetHost /></div>
+      {promote && <PromoteOverlay grade={promote.tier.grade} score={promote.tier.score} isFirst={promote.isFirst} />}
     </div>
   );
 }
