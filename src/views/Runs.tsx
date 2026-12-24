@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   DOW, addD, iso, inRange, monthEnd, monthStart, monthsBetween, parseD, todayISO, weekStart, yearEnd, yearStart,
 } from "../lib/date";
-import { avgPace, fmtPace, fmtTime, paceSec, sumKm } from "../lib/pace";
+import { avgPace, diffWord, fmtPace, fmtTime, paceSec, sumKm } from "../lib/pace";
 import { bestByDistance, isPB, sorted } from "../lib/runs";
 import { tierScoreOf, hasTierProfile } from "../lib/tier";
 import type { Run } from "../lib/tier";
@@ -14,6 +14,11 @@ const PERIODS: { key: Period; label: string }[] = [
   { key: "week", label: "주" }, { key: "month", label: "월" }, { key: "year", label: "년" }, { key: "all", label: "전체" },
 ];
 
+function shortDate(d: Date): string {
+  const y = d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + ".";
+  return y + (d.getMonth() + 1) + "." + d.getDate();
+}
+
 function HistoryRow({ r, gender, birthYear }: { r: Run; gender?: "m" | "f" | ""; birthYear?: number }) {
   const { S, openSheet } = useApp();
   const d = parseD(r.date);
@@ -23,10 +28,10 @@ function HistoryRow({ r, gender, birthYear }: { r: Run; gender?: "m" | "f" | "";
     <button className="run" type="button" onClick={() => openSheet({ type: "detail", id: r.id })}>
       <span className="m">
         <b>{r.course || "러닝"}{pb && <span className="pb">BEST</span>}</b>
-        <span>{d.getMonth() + 1}.{d.getDate()} · {fmtPace(paceSec(r))}/km</span>
+        <span>{shortDate(d)} · {fmtPace(paceSec(r))}/km</span>
       </span>
       <span className="k">
-        <b>{r.km.toFixed(2)}</b>
+        <b>{r.km.toFixed(2)}km</b>
         <span>{score != null ? score + "점" : fmtTime(r.sec)}</span>
       </span>
     </button>
@@ -62,7 +67,7 @@ function MyBestByCourse() {
           return (
             <li key={r.id} className={i === 0 ? "best" : undefined}>
               <b className="n">{i + 1}</b>
-              <span className="nm">{r.km.toFixed(2)}km<span className="dt">{d.getMonth() + 1}.{d.getDate()}</span></span>
+              <span className="nm">{r.km.toFixed(2)}km<span className="dt">{shortDate(d)}</span></span>
               <span className="tm">{fmtPace(paceSec(r))}/km</span>
             </li>
           );
@@ -72,7 +77,7 @@ function MyBestByCourse() {
         <button className="more" type="button" onClick={() => setShowAll(true)}>더 보기 ({full.length - 3})</button>
       )}
       {full.length > 1 && (
-        <div className="tip">가장 빠른 날과 가장 느린 날의 페이스 차이는 <b className="num">{fmtPace(Math.abs(paceSec(worst) - paceSec(best)))}</b>예요.</div>
+        <div className="tip flat">가장 빠른 날과 가장 느린 날의 페이스 차이는 <b className="num">{diffWord(paceSec(worst) - paceSec(best))}</b>예요.</div>
       )}
     </div>
   );
@@ -115,9 +120,15 @@ function PeriodChart({ period, now, runs }: { period: Period; now: Date; runs: R
   if (period === "month") {
     const ms = monthStart(now);
     const nDays = monthEnd(now).getDate();
+    const markDays = [1, 7, 13, 19, 25];
     const days = Array.from({ length: nDays }, (_, i) => {
       const d = addD(ms, i);
-      return { km: sumKm(runs.filter((r) => r.date === iso(d))), today: iso(d) === todayStr };
+      const dayNum = i + 1;
+      return {
+        km: sumKm(runs.filter((r) => r.date === iso(d))),
+        today: iso(d) === todayStr,
+        mark: markDays.includes(dayNum) || iso(d) === todayStr ? dayNum : null,
+      };
     });
     const max = Math.max(...days.map((d) => d.km), 1);
     return (
@@ -125,6 +136,7 @@ function PeriodChart({ period, now, runs }: { period: Period; now: Date; runs: R
         {days.map((d, i) => (
           <div key={i} className={"bar" + (d.km > 0 ? " on" : "") + (d.today ? " today" : "")}>
             <i style={{ height: (d.km > 0 ? Math.max(6, (d.km / max) * 100) : 0) + "%" }} />
+            {d.mark != null && <span>{d.mark}</span>}
           </div>
         ))}
       </div>
@@ -179,7 +191,7 @@ export default function Runs() {
   const periodRuns = all.filter((r) => inRange(r.date, from, to));
   const km = sumKm(periodRuns);
   const [km5, km10, half] = bestByDistance(all);
-  const historyList = historyOpen ? all : all.slice(0, 12);
+  const historyList = historyOpen ? periodRuns : periodRuns.slice(0, 12);
 
   return (
     <>
@@ -188,7 +200,7 @@ export default function Runs() {
 
       <div className="pseg">
         {PERIODS.map((p) => (
-          <button key={p.key} type="button" aria-pressed={p.key === period} onClick={() => setPeriod(p.key)}>{p.label}</button>
+          <button key={p.key} type="button" aria-pressed={p.key === period} onClick={() => { setPeriod(p.key); setHistoryOpen(false); }}>{p.label}</button>
         ))}
       </div>
 
@@ -227,11 +239,15 @@ export default function Runs() {
 
       <div className="homesec">
         <h2 className="week-h">달린 기록</h2>
-        <div className="runs divider">
-          {historyList.map((r) => <HistoryRow key={r.id} r={r} gender={hasProfile ? S.tierGender : undefined} birthYear={S.tierBirthYear} />)}
-        </div>
-        {!historyOpen && all.length > 12 && (
-          <button className="more" type="button" onClick={() => setHistoryOpen(true)}>더 보기 ({all.length - 12})</button>
+        {periodRuns.length ? (
+          <div className="runs divider">
+            {historyList.map((r) => <HistoryRow key={r.id} r={r} gender={hasProfile ? S.tierGender : undefined} birthYear={S.tierBirthYear} />)}
+          </div>
+        ) : (
+          <div className="empty"><b>이 기간에는 기록이 없어요</b></div>
+        )}
+        {!historyOpen && periodRuns.length > 12 && (
+          <button className="more" type="button" onClick={() => setHistoryOpen(true)}>더 보기 ({periodRuns.length - 12})</button>
         )}
       </div>
 

@@ -13,7 +13,7 @@
    아직 안 바꾼 화면은 이 목록에 없어서 항상 다크로 보여요. 모든 화면이 끝나면 이 목록을 없애고
    이 값을 :root에 그대로 옮깁니다. */
 @media (prefers-color-scheme: light){
-  body[data-view="home"],body[data-view="tier"]{
+  body[data-view="home"],body[data-view="tier"],body[data-view="runs"]{
     --bg:#FFFFFF; --surface:#F2F4F5; --surface-2:#E4E7EA; --line:#E2E5E8;
     --fg:#14161A; --muted:#5B626B; --faint:#5B626B;
     --act-bg:#14161A; --act-fg:#FFFFFF;
@@ -100,10 +100,10 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* 기록 탭 — 내 최고 기록(5km/10km/하프) 3열 */
 .best3{display:flex;gap:8px}
 .best3>div{flex:1;background:var(--surface);border-radius:12px;padding:12px 10px;text-align:center;min-width:0}
-.best3 .lbl{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px}
+.best3 .lbl{display:block;font-size:13px;color:var(--muted);font-weight:700;margin-bottom:6px}
 .best3 .val{display:block;font-family:var(--num);font-size:18px;font-weight:800}
 .best3 .val.faint{color:var(--faint);font-weight:700}
-.best3 .tag{display:block;font-size:11px;color:var(--muted);margin-top:3px}
+.best3 .tag{display:block;font-size:13px;color:var(--muted);margin-top:3px}
 
 /* 더 보기 */
 .more{display:block;width:100%;text-align:center;padding:12px 0;min-height:44px;font-size:13px;font-weight:700;color:var(--muted)}
@@ -173,7 +173,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .hero-pbar{height:8px;border-radius:99px;margin:12px 0 8px;overflow:hidden}
 .hero-pbar i{display:block;height:100%;border-radius:99px}
 .hero-foot{display:flex;justify-content:space-between;font-size:14px;font-weight:700}
-.herobleed.plain .hero-outline{position:absolute;right:-20px;top:8px;width:150px;height:150px;object-fit:contain;opacity:.5}
+.herobleed.plain .hero-outline{position:absolute;right:-20px;top:50px;width:150px;height:150px;object-fit:contain;opacity:.5}
 .herobleed.plain .hero-note{font-size:16px;font-weight:900;max-width:70%;margin-top:auto}
 .herobleed.plain .hero-sub2{font-size:13px;font-weight:500;opacity:.8;max-width:70%;margin-top:4px}
 .herobleed.plain .btn{margin-top:14px;width:auto;display:inline-block;padding:11px 20px}
@@ -248,19 +248,18 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* segmented */
 .seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}
 .seg::-webkit-scrollbar{display:none}
-.seg button{flex:none;padding:6px 13px;border-radius:99px;background:var(--surface-2);color:var(--muted);font-size:12.5px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
-.seg button[aria-pressed="true"]{background:var(--brand);color:var(--ink)}
+.seg button{flex:none;padding:6px 13px;border-radius:99px;background:var(--surface-2);color:var(--muted);font-size:13px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.seg button[aria-pressed="true"]{background:var(--act-bg);color:var(--act-fg)}
 
 /* rank */
 .rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .rank li{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:11px;font-size:14px}
 .rank li:nth-child(odd){background:var(--surface-2)}
-.rank li b.n{font-family:var(--num);color:var(--brand);font-weight:700;min-width:18px}
+.rank li b.n{font-family:var(--num);color:var(--fg);font-weight:700;min-width:18px}
 .rank li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rank li .tm{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700}
-.rank li .dt{font-size:11px;color:var(--faint);margin-left:6px}
-.rank li.best{background:var(--brand);color:var(--ink)}
-.rank li.best b.n,.rank li.best .dt{color:var(--ink);opacity:.75}
+.rank li .dt{font-size:13px;color:var(--faint);margin-left:6px}
+.rank li.best{font-weight:800}
 .rank li.me{box-shadow:inset 0 0 0 1.5px var(--brand)}
 
 .pct{text-align:center;padding:18px 12px;background:var(--surface);border-radius:16px;margin-bottom:12px}
