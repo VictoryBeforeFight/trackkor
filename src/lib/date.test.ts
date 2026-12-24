@@ -1,0 +1,41 @@
+import { describe, it, expect } from "vitest";
+import { addD, iso, p2, parseD, todayISO, weekStart, inRange, DOW } from "./date";
+
+describe("date.ts", () => {
+  it("p2는 10 미만만 0을 붙인다", () => {
+    expect(p2(3)).toBe("03");
+    expect(p2(13)).toBe("13");
+  });
+  it("iso/parseD는 서로 역함수", () => {
+    const d = new Date(2026, 8, 8); // 2026-09-08
+    expect(iso(d)).toBe("2026-09-08");
+    const back = parseD("2026-09-08");
+    expect(back.getFullYear()).toBe(2026);
+    expect(back.getMonth()).toBe(8);
+    expect(back.getDate()).toBe(8);
+  });
+  it("addD는 날짜를 n일 이동한다", () => {
+    const d = parseD("2026-01-01");
+    expect(iso(addD(d, 31))).toBe("2026-02-01");
+    expect(iso(addD(d, -1))).toBe("2025-12-31");
+  });
+  it("weekStart는 월요일로 맞춘다", () => {
+    // 2026-12-24는 목요일
+    const thu = parseD("2026-12-24");
+    expect(iso(weekStart(thu))).toBe("2026-12-21");
+  });
+  it("todayISO는 YYYY-MM-DD 형식", () => {
+    expect(todayISO()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+  it("inRange는 경계 포함", () => {
+    const from = parseD("2026-01-01");
+    const to = parseD("2026-01-31");
+    expect(inRange("2026-01-01", from, to)).toBe(true);
+    expect(inRange("2026-01-31", from, to)).toBe(true);
+    expect(inRange("2026-02-01", from, to)).toBe(false);
+  });
+  it("DOW는 일~토 7개", () => {
+    expect(DOW.length).toBe(7);
+    expect(DOW[0]).toBe("일");
+  });
+});

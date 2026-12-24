@@ -1,0 +1,31 @@
+export function addD(dt: Date, n: number): Date {
+  const x = new Date(dt);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+export function p2(n: number): string {
+  return (n < 10 ? "0" : "") + n;
+}
+export function iso(dt: Date): string {
+  return dt.getFullYear() + "-" + p2(dt.getMonth() + 1) + "-" + p2(dt.getDate());
+}
+export function parseD(s: string): Date {
+  const a = String(s).split("-");
+  return new Date(+a[0], +a[1] - 1, +a[2]);
+}
+export function todayISO(): string {
+  return iso(new Date());
+}
+export function weekStart(dt: Date): Date {
+  // Monday
+  const x = new Date(dt);
+  x.setHours(0, 0, 0, 0);
+  const w = (x.getDay() + 6) % 7;
+  x.setDate(x.getDate() - w);
+  return x;
+}
+export function inRange(dateStr: string, from: Date, to: Date): boolean {
+  const d = parseD(dateStr);
+  return d >= from && d <= to;
+}
+export const DOW = ["일", "월", "화", "수", "목", "금", "토"];

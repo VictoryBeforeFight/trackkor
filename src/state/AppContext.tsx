@@ -1,0 +1,292 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AppStorage, AuthState, Race, loadAuth, loadStorage, saveAuth, saveStorage, seed as seedStorage } from "../lib/storage";
+import { Run, computeTier, gradeRank } from "../lib/tier";
+import {
+  BoardRow, Course, DEFAULT_COURSE_SLUG, SB_ON, loadBoard as sbLoadBoard, loadCourse as sbLoadCourse,
+  loadCourses as sbLoadCourses, loadMe as sbLoadMe, consumeHash, signOut as sbSignOut,
+} from "../lib/supabase";
+import { trackTier } from "../lib/analytics";
+
+export function uid(): string {
+  return "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+export type SheetState =
+  | { type: "add"; run?: Run }
+  | { type: "detail"; id: string }
+  | { type: "auth" }
+  | { type: "nick" }
+  | { type: "profile" }
+  | { type: "tierStart" }
+  | { type: "tierDetail" }
+  | { type: "race" }
+  | { type: "data" }
+  | { type: "picker" }
+  | { type: "submit"; id: string }
+  | { type: "result"; rec: BoardRow }
+  | { type: "norm" }
+  | { type: "cardPreview"; canvas: HTMLCanvasElement }
+  | { type: "photoUnreadable" }
+  | null;
+
+export interface PromoteState {
+  tier: NonNullable<ReturnType<typeof computeTier>>;
+  isFirst: boolean;
+}
+
+interface Ctx {
+  S: AppStorage;
+  A: AuthState;
+  CO: Course | null;
+  COURSES: Course[] | null;
+  BOARD: BoardRow[] | null;
+  hash: string;
+  sheet: SheetState;
+  promote: PromoteState | null;
+  courseSlug: () => string;
+  coName: () => string;
+  coKm: () => number;
+  mutateS: (fn: (s: AppStorage) => void) => void;
+  mutateA: (fn: (a: AuthState) => AuthState) => void;
+  openSheet: (s: SheetState) => void;
+  closeSheet: () => void;
+  openPromote: (tier: NonNullable<ReturnType<typeof computeTier>>, isFirst: boolean) => void;
+  closePromote: () => void;
+  afterRank: () => void;
+  switchCourse: (slug: string) => void;
+  maybeShowTierUp: (beforeTier: ReturnType<typeof computeTier>) => boolean;
+  startSubmit: (id: string) => void;
+  signOut: () => void;
+}
+
+const AppCtx = createContext<Ctx | null>(null);
+
+export function useApp(): Ctx {
+  const c = useContext(AppCtx);
+  if (!c) throw new Error("useApp must be used within AppProvider");
+  return c;
+}
+
+function getHash(): string {
+  const h = (location.hash || "").replace("#", "");
+  return h || "home";
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [S, setS] = useState<AppStorage>(() => loadStorage());
+  const [A, setA] = useState<AuthState>(() => loadAuth());
+  const [CO, setCO] = useState<Course | null>(null);
+  const [COURSES, setCOURSES] = useState<Course[] | null>(null);
+  const [BOARD, setBOARD] = useState<BoardRow[] | null>(null);
+  const [hash, setHash] = useState<string>(() => getHash());
+  const [sheet, setSheet] = useState<SheetState>(null);
+  const [promote, setPromote] = useState<PromoteState | null>(null);
+
+  const courseCacheRef = useRef<{ slug: string; course: Course } | null>(null);
+
+  const courseSlug = useCallback(() => S.course || DEFAULT_COURSE_SLUG, [S.course]);
+  const coName = useCallback(() => (CO && CO.name) || "고구마런", [CO]);
+  const coKm = useCallback(() => ((CO && CO.official_distance_m) || 8400) / 1000, [CO]);
+
+  const mutateS = useCallback((fn: (s: AppStorage) => void) => {
+    setS((prev) => {
+      const next: AppStorage = JSON.parse(JSON.stringify(prev));
+      fn(next);
+      saveStorage(next);
+      return next;
+    });
+  }, []);
+  const mutateA = useCallback((fn: (a: AuthState) => AuthState) => {
+    setA((prev) => {
+      const next = fn(prev);
+      saveAuth(next);
+      return next;
+    });
+  }, []);
+
+  const openSheet = useCallback((s: SheetState) => setSheet(s), []);
+  const closeSheet = useCallback(() => {
+    setSheet(null);
+    setS((cur) => {
+      if (cur.bestMode === "rank") {
+        // afterRank는 아래에서 selectedSlug 기준으로 다시 불려짐(afterRank 참조)
+        queueMicrotask(() => afterRankRef.current && afterRankRef.current());
+      }
+      return cur;
+    });
+  }, []);
+  const openPromote = useCallback((tier: NonNullable<ReturnType<typeof computeTier>>, isFirst: boolean) => {
+    setPromote({ tier, isFirst });
+  }, []);
+  const closePromote = useCallback(() => setPromote(null), []);
+
+  const loadCourseCached = useCallback(
+    (slug: string): Promise<Course | null> => {
+      if (courseCacheRef.current && courseCacheRef.current.slug === slug) {
+        return Promise.resolve(courseCacheRef.current.course);
+      }
+      return sbLoadCourse(slug).then((c) => {
+        if (c) courseCacheRef.current = { slug, course: c };
+        return c;
+      });
+    },
+    []
+  );
+
+  const afterRankRef = useRef<() => void>(() => {});
+  const afterRank = useCallback(() => {
+    if (!SB_ON) return;
+    const slug = courseSlug();
+    Promise.all([
+      COURSES ? Promise.resolve(COURSES) : sbLoadCourses().then((rows) => { setCOURSES(rows); return rows; }),
+      loadCourseCached(slug).then((c) => { setCO(c); return c; }),
+    ])
+      .then(() => sbLoadBoard(slug))
+      .then((rows) => setBOARD(rows))
+      .catch(() => setBOARD([]));
+  }, [COURSES, courseSlug, loadCourseCached]);
+  afterRankRef.current = afterRank;
+
+  const switchCourse = useCallback(
+    (slug: string) => {
+      if (slug === courseSlug()) return;
+      mutateS((s) => {
+        s.course = slug;
+        s.bestTier = "all";
+      });
+      setCO(null);
+      setBOARD(null);
+      courseCacheRef.current = null;
+    },
+    [courseSlug, mutateS]
+  );
+
+  const startSubmit = useCallback(
+    (id: string) => {
+      if (!SB_ON) { alert("랭킹은 아직 준비 중이에요."); return; }
+      loadCourseCached(courseSlug()).then((c) => {
+        setCO(c);
+        if (!c) { alert("코스 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
+        setA((curA) => {
+          if (!curA.token) { const next = { ...curA, pending: id }; saveAuth(next); setSheet({ type: "auth" }); return next; }
+          if (!curA.nick) { const next = { ...curA, pending: id }; saveAuth(next); setSheet({ type: "nick" }); return next; }
+          setSheet({ type: "submit", id });
+          return curA;
+        });
+      });
+    },
+    [courseSlug, loadCourseCached]
+  );
+
+  const signOut = useCallback(() => {
+    const next = sbSignOut();
+    setA(next);
+    saveAuth(next);
+    setBOARD(null);
+  }, []);
+
+  const maybeShowTierUp = useCallback(
+    (beforeTier: ReturnType<typeof computeTier>): boolean => {
+      let shown = false;
+      setS((cur) => {
+        const afterTier = computeTier(cur.runs, cur.tierGender, cur.tierBirthYear);
+        if (!afterTier) return cur;
+        const improved = !beforeTier || gradeRank(afterTier.grade.name) > gradeRank(beforeTier.grade.name);
+        let next = cur;
+        if (!cur.tierResultSeen) {
+          next = { ...cur, tierResultSeen: true };
+          saveStorage(next);
+          trackTier("result");
+        } else if (improved) {
+          trackTier("up");
+        }
+        if (improved) {
+          shown = true;
+          setPromote({ tier: afterTier, isFirst: !beforeTier });
+        }
+        return next;
+      });
+      return shown;
+    },
+    []
+  );
+
+  // 해시 변경 감지
+  useEffect(() => {
+    function onHashChange() {
+      setHash(getHash());
+    }
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  // 베스트 탭 + 랭킹 모드로 들어오면 보드를 불러옴 (코스/로그인 상태가 바뀌어도 다시)
+  useEffect(() => {
+    if (hash === "best" && S.bestMode === "rank") afterRank();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash, S.bestMode, S.course, A.token, A.nick]);
+
+  // Escape로 시트/승급 화면 닫기
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (promote) closePromote();
+        else if (sheet) closeSheet();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sheet, promote, closeSheet, closePromote]);
+
+  // 부팅: 매직링크 토큰 소비 → 프로필/코스 로딩
+  const bootedRef = useRef(false);
+  useEffect(() => {
+    if (bootedRef.current) return;
+    bootedRef.current = true;
+    const { A: a2, shouldLoadMe } = SB_ON ? consumeHash(A) : { A, shouldLoadMe: false };
+    if (a2 !== A) {
+      setA(a2);
+      saveAuth(a2);
+      mutateS((s) => {
+        s.bestMode = "rank";
+      });
+    }
+    if (!SB_ON) return;
+    (shouldLoadMe ? sbLoadMe(a2) : Promise.resolve(a2))
+      .then((a3) => {
+        return loadCourseCached(courseSlug()).then((c) => {
+          setCO(c);
+          if (a3.token && !a3.nick) return sbLoadMe(a3);
+          return a3;
+        });
+      })
+      .then((a4) => {
+        setA(a4);
+        saveAuth(a4);
+        if (S.bestMode === "rank") afterRank();
+        if (a4.pending && a4.token && a4.nick) {
+          const pend = a4.pending;
+          const { pending, ...rest } = a4;
+          setA(rest);
+          saveAuth(rest);
+          setSheet({ type: "submit", id: pend });
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const value = useMemo<Ctx>(
+    () => ({
+      S, A, CO, COURSES, BOARD, hash, sheet, promote,
+      courseSlug, coName, coKm,
+      mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote,
+      afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut,
+    }),
+    [S, A, CO, COURSES, BOARD, hash, sheet, promote, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut]
+  );
+
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+}
+
+export { seedStorage };
