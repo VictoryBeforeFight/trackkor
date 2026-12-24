@@ -3,6 +3,10 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  test: {
+    // e2e/*.spec.ts는 Playwright용(npm run test:e2e) — vitest가 같이 주워서 돌리면 깨짐
+    exclude: ["**/node_modules/**", "**/dist/**", "e2e/**"],
+  },
   build: {
     outDir: "dist",
     assetsDir: "assets",

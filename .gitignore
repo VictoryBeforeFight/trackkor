@@ -3,3 +3,7 @@
 node_modules
 dist
 tsconfig.tsbuildinfo
+test-results
+playwright-report
+blob-report
+playwright/.cache

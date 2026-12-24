@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { todayISO } from "../lib/date";
 import { uid, useApp } from "../state/AppContext";
 import { computeTier, type Run } from "../lib/tier";
 import Sheet from "../components/Sheet";
+import { CaptureCancelled, startCapture, type CaptureHandle } from "../lib/ocr/capture";
 
 export default function AddForm({ run }: { run?: Run }) {
   const { S, COURSES, mutateS, closeSheet, maybeShowTierUp } = useApp();
@@ -20,7 +21,66 @@ export default function AddForm({ run }: { run?: Run }) {
   const fS = useRef<HTMLInputElement>(null);
   const fHr = useRef<HTMLInputElement>(null);
   const fNote = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const captureHandle = useRef<CaptureHandle | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
+  const [captureWarn, setCaptureWarn] = useState<string | null>(null);
+  const [captureTip, setCaptureTip] = useState<string | null>(null);
+  const [dateUncertain, setDateUncertain] = useState(false);
+
+  // 시트를 닫거나(새 캡처를 시작하거나) 컴포넌트가 사라지면, 늦게 끝나는 캡처 결과가
+  // 이미 닫힌/다른 폼을 채우지 않도록 취소합니다.
+  useEffect(() => () => { captureHandle.current?.cancel(); }, []);
+
+  async function onCaptureFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    captureHandle.current?.cancel();
+    const handle = startCapture(file);
+    captureHandle.current = handle;
+    setCapturing(true);
+    setCaptureWarn(null);
+    setCaptureTip(null);
+    try {
+      const result = await handle.promise;
+      if (captureHandle.current !== handle) return;
+      if (result.date) {
+        fDate.current!.value = result.date;
+        setDateUncertain(false);
+      } else {
+        fDate.current!.value = "";
+        setDateUncertain(true);
+      }
+      if (!result.distanceTimeAmbiguous) {
+        fKm.current!.value = String(result.km);
+        const sec = result.sec || 0;
+        fH.current!.value = String(Math.floor(sec / 3600));
+        fM.current!.value = String(Math.floor((sec % 3600) / 60));
+        fS.current!.value = String(sec % 60);
+      }
+      if (result.heartRate) fHr.current!.value = String(result.heartRate);
+
+      const missing: string[] = [];
+      if (!result.date) missing.push("날짜");
+      if (result.distanceTimeAmbiguous) missing.push("거리·시간");
+      setCaptureWarn(missing.length ? `${missing.join(", ")}을(를) 못 읽었어요. 확인해서 입력해 주세요.` : null);
+      setCaptureTip(
+        !result.distanceTimeAmbiguous && result.km != null && result.km < 4.9
+          ? "4.9km 미만이라 러닝 티어 집계에는 안 들어가요."
+          : null,
+      );
+    } catch (e) {
+      if (e instanceof CaptureCancelled) return;
+      setCaptureWarn("사진을 읽는 중 문제가 생겼어요. 숫자·날짜가 잘 보이는 사진으로 다시 시도해 주세요.");
+    } finally {
+      if (captureHandle.current === handle) {
+        captureHandle.current = null;
+        setCapturing(false);
+      }
+    }
+  }
 
   const courseNames = Array.from(new Set(S.runs.filter((x) => x.course).map((x) => x.course)));
 
@@ -32,12 +92,19 @@ export default function AddForm({ run }: { run?: Run }) {
     if (!(sec > 0)) { setErr("시간을 입력해 주세요."); return; }
     const ps = sec / km;
     if (ps < 120) { setErr("페이스가 2:00/km보다 빨라요. 거리나 시간을 확인해 주세요."); return; }
+    if (dateUncertain && !fDate.current!.value) {
+      if (!window.confirm("날짜를 못 읽었어요. 오늘 날짜로 저장할까요?")) return;
+    }
+    const km2 = Math.round(km * 100) / 100;
+    const savedDate = fDate.current!.value || todayISO();
+    const dup = S.runs.some((x) => x.id !== r.id && x.date === savedDate && x.km === km2 && x.sec === sec);
+    if (dup && !window.confirm("같은 날짜·거리·시간의 기록이 이미 있어요. 그래도 저장할까요?")) return;
     setErr(null);
     const obj: Run = {
       id: r.id || uid(),
-      date: fDate.current!.value || todayISO(),
+      date: savedDate,
       course: fCourse.current!.value.trim(),
-      km: Math.round(km * 100) / 100,
+      km: km2,
       sec,
       hr: (+fHr.current!.value! || "") as number | "",
       note: fNote.current!.value.trim(),
@@ -65,6 +132,26 @@ export default function AddForm({ run }: { run?: Run }) {
         </>
       )}
       <form onSubmit={onSubmit}>
+        {!r.id && (
+          <div className="field">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={onCaptureFile}
+            />
+            <button
+              className="btn ghost sm" type="button"
+              disabled={capturing}
+              onClick={() => fileInput.current?.click()}
+            >{capturing ? "사진 읽는 중…" : "캡처로 채우기"}</button>
+            <p className="meta">운동 앱 결과 화면 사진에서 날짜·거리·시간·평균 심박을 읽어서 채워요. 사진은 이 기기 안에서만 분석하고 어디로도 보내지 않아요. 예상 값이니 저장 전에 한 번 확인해 주세요.</p>
+            {captureWarn && <p className="err">{captureWarn}</p>}
+            {captureTip && <p className="meta">{captureTip}</p>}
+          </div>
+        )}
         <div className="field">
           <label htmlFor="fDate">날짜</label>
           <input ref={fDate} id="fDate" type="date" defaultValue={r.date || todayISO()} required />
