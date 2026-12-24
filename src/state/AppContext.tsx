@@ -284,25 +284,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       })
       .then((a4) => {
-        // flash는 건드리지 않습니다 — a2/a3/a4는 consumeHash가 만든 flash를 그대로 들고 있어서,
-        // 그 flash를 이미 다른 화면(베스트 탭)이 한 번 보여주고 지운 뒤에 이 비동기 체인이
-        // 뒤늦게 setA(a4)로 덮어쓰면 flash가 다시 살아나 버립니다.
+        // flash는 건드리지 않고, 그 사이(코스 로딩 중) 로그아웃했거나 다시 로그인해서
+        // prev.uid가 부팅 때와 달라졌으면 a4(이 체인이 불러온 값)로 덮어쓰지 않습니다 —
+        // uid가 그대로일 때만 실제로 불러온 nick을 합치고, pending 제출 시트도 그때만 엽니다.
+        let openSubmit: string | null = null;
         setA((prev) => {
-          const merged: AuthState = { ...a4, flash: prev.flash };
+          if (prev.uid !== a4.uid) return prev;
+          let merged: AuthState = { ...prev, nick: a4.nick };
+          if (merged.pending && merged.token && merged.nick) {
+            openSubmit = merged.pending;
+            const { pending, ...rest } = merged;
+            merged = rest;
+          }
           saveAuth(merged);
           return merged;
         });
         if (S.bestMode === "rank") afterRank();
-        if (a4.pending && a4.token && a4.nick) {
-          const pend = a4.pending;
-          const { pending, ...rest } = a4;
-          setA((prev) => {
-            const merged: AuthState = { ...rest, flash: prev.flash };
-            saveAuth(merged);
-            return merged;
-          });
-          setSheet({ type: "submit", id: pend });
-        }
+        if (openSubmit) setSheet({ type: "submit", id: openSubmit });
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
