@@ -251,13 +251,13 @@ export default function AddForm({ run }: { run?: Run }) {
       )}
 
       <div className="addflow" style={{ display: phase === "confirm" ? "block" : "none" }}>
+        <h2>{title}</h2>
+        <p className="meta">{subtitle}</p>
         {viaCapture && (
           <button className="btn ghost sm" type="button" style={{ marginBottom: 12 }} onClick={() => fileInput.current?.click()}>
             다른 사진 고르기
           </button>
         )}
-        <h2>{title}</h2>
-        <p className="meta">{subtitle}</p>
         {r.id && S.submitted[r.id] && (
           <>
             <div className="tip bad">랭킹에 올린 기록이에요. 여기서 고쳐도 랭킹 기록은 바뀌지 않아요.</div>

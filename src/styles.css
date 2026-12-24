@@ -18,9 +18,6 @@
     --warn:#8A5500; --good:#167C3C;
     color-scheme:light;
   }
-  .medal-slot.off img{
-    filter:brightness(0);opacity:.16;
-  }
 }
 *,*::before,*::after{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--kr);line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
@@ -200,6 +197,11 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .medal-slot.on b{color:var(--fg)}
 .medal-slot.on span{color:var(--fg);font-weight:700}
 .medal-slot.off img{filter:brightness(0) invert(1);opacity:.13}
+/* 이 블록이 위쪽 라이트모드 미디어쿼리보다 소스 순서상 뒤라서, 거기 두면 이 규칙한테 져 보이지 않게 됩니다 —
+   그래서 어두운 기본값 바로 뒤, 같은 자리에 둡니다 */
+@media (prefers-color-scheme: light){
+  .medal-slot.off img{filter:brightness(0);opacity:.16}
+}
 
 /* 승급 연출 — 전체 화면 */
 .promo-scrim{position:fixed;inset:0;z-index:50;background:#08090B;display:flex;flex-direction:column;
@@ -323,6 +325,9 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .racelist .rr .i{min-width:0}
 .racelist .rr .i b{display:block;font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .racelist .rr .i span{font-size:13px;color:var(--muted)}
+.racelist .rr-deleted{opacity:.6}
+.racelist .rr-deleted .i span{color:var(--faint)}
+.racelist .rr-deleted .linklike{color:var(--fg);font-weight:700;text-decoration:underline;flex:none}
 .dday{flex:none;font-family:var(--num);font-weight:700;font-size:13px;background:var(--act-bg);color:var(--act-fg);padding:4px 11px;border-radius:99px}
 .dday.past{background:var(--surface-2);color:var(--muted)}
 /* 홈의 다음 대회 카드 — 배지 없이 큰 숫자로 */
