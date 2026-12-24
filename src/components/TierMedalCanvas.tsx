@@ -3,7 +3,9 @@ import { tierImg } from "../lib/tier";
 
 /* 티어 상세 시트의 회전 메달 — -spin 스프라이트(5x5, 25프레임)를 이 화면을 열 때만 불러옵니다.
    포인터를 좌우로 움직이면 따라 돌고, 손을 떼면 정면 프레임(12)으로 돌아옵니다. */
-export default function TierMedalCanvas({ family, step }: { family: string; step: number }) {
+export default function TierMedalCanvas(
+  { family, step, grayscale }: { family: string; step: number; grayscale?: boolean },
+) {
   const cvRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -62,7 +64,10 @@ export default function TierMedalCanvas({ family, step }: { family: string; step
 
   return (
     <div className="tier-medal-wrap">
-      <canvas ref={cvRef} id="tierMedalCv" width={520} height={520} aria-hidden="true" />
+      <canvas
+        ref={cvRef} id="tierMedalCv" width={520} height={520} aria-hidden="true"
+        style={grayscale ? { filter: "grayscale(1)" } : undefined}
+      />
     </div>
   );
 }

@@ -1,11 +1,14 @@
 import { AppProvider, useApp } from "./state/AppContext";
 import Tabs from "./components/Tabs";
-import WhoButton from "./components/WhoButton";
+import { Wordmark } from "./components/Logo";
+import { UserIcon } from "./components/Icons";
 import PromoteOverlay from "./components/PromoteOverlay";
 import Home from "./views/Home";
 import Runs from "./views/Runs";
 import Best from "./views/Best";
 import Race from "./views/Race";
+import Tier from "./views/Tier";
+import Me from "./views/Me";
 import AddForm from "./sheets/AddForm";
 import DetailSheet from "./sheets/DetailSheet";
 import RaceSheet from "./sheets/RaceSheet";
@@ -15,14 +18,15 @@ import AuthSheet from "./sheets/AuthSheet";
 import NickSheet from "./sheets/NickSheet";
 import ProfileSheet from "./sheets/ProfileSheet";
 import TierStartSheet from "./sheets/TierStartSheet";
-import TierDetailSheet from "./sheets/TierDetailSheet";
 import PickerSheet from "./sheets/PickerSheet";
 import SubmitSheet from "./sheets/SubmitSheet";
 import ResultSheet from "./sheets/ResultSheet";
 import CardPreviewSheet from "./sheets/CardPreviewSheet";
 import PhotoUnreadableSheet from "./sheets/PhotoUnreadableSheet";
 
-const VIEWS: Record<string, React.ComponentType> = { home: Home, runs: Runs, best: Best, race: Race };
+const VIEWS: Record<string, React.ComponentType> = {
+  home: Home, runs: Runs, best: Best, race: Race, tier: Tier, me: Me,
+};
 
 function CurrentView() {
   const { hash } = useApp();
@@ -43,7 +47,6 @@ function SheetHost() {
     case "nick": return <NickSheet />;
     case "profile": return <ProfileSheet />;
     case "tierStart": return <TierStartSheet />;
-    case "tierDetail": return <TierDetailSheet />;
     case "picker": return <PickerSheet />;
     case "submit": return <SubmitSheet id={sheet.id} />;
     case "result": return <ResultSheet rec={sheet.rec} />;
@@ -69,8 +72,10 @@ function Shell() {
   return (
     <div className="app">
       <header className="top">
-        <span className="logo">TRACK<b>.</b></span>
-        <WhoButton />
+        <Wordmark />
+        <a className="who" href="#me" aria-label="내 정보">
+          <span className="avatar"><UserIcon /></span>
+        </a>
       </header>
       <SaveFailBanner />
       <main id="view"><CurrentView /></main>

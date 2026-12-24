@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addD, iso, isValidISODate, p2, parseD, todayISO, weekStart, inRange, DOW } from "./date";
+import { addD, iso, isValidISODate, p2, parseD, todayISO, weekStart, weeksSince, inRange, DOW } from "./date";
 
 describe("date.ts", () => {
   it("p2는 10 미만만 0을 붙인다", () => {
@@ -44,5 +44,11 @@ describe("date.ts", () => {
     expect(isValidISODate("2026-13-45")).toBe(false);
     expect(isValidISODate("2026-2-5")).toBe(false); // 자리수 안 맞음
     expect(isValidISODate("")).toBe(false);
+  });
+  it("weeksSince는 지난 주 수를 내림으로 돌려준다", () => {
+    const from = parseD("2026-03-01");
+    expect(weeksSince("2026-02-15", from)).toBe(2); // 14일 전 = 정확히 2주
+    expect(weeksSince("2026-02-20", from)).toBe(1); // 9일 전 = 1주 남짓
+    expect(weeksSince("2026-03-01", from)).toBe(0);
   });
 });

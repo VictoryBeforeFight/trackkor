@@ -24,6 +24,12 @@ export interface CaptureHandle {
 
 const STALL_MS = 30000;
 
+/** tesseract.js의 logger가 가끔 순서가 뒤집힌 진행률을 보낼 때(예: 55 다음에 56 대신 그보다
+ * 작은 값), 지금까지 보여준 값보다 작으면 무시해서 화면상 진행률이 뒤로 가지 않게 합니다. */
+export function clampProgress(max: number, next: number): number {
+  return Math.max(max, next);
+}
+
 // 화면에 보여줄 전체 진행률은 단계별 raw progress(각 단계마다 0→1로 되풀이됨)를 아래 구간에
 // 매핑해서 만듭니다 — 안 그러면 0%→100%가 여러 번 반복돼 보입니다.
 const STAGE_RANGE: Record<string, [number, number]> = {
@@ -45,6 +51,7 @@ export function startCapture(file: File, onProgress?: (p: number) => void, stall
   let lastProgressAt = Date.now();
   let stallTimer: ReturnType<typeof setInterval> | null = null;
   let stage: keyof typeof STAGE_RANGE = "load";
+  let maxProgress = 0;
 
   let rejectCancel!: (e: Error) => void;
   const cancelPromise = new Promise<never>((_, rej) => { rejectCancel = rej; });
@@ -108,7 +115,8 @@ export function startCapture(file: File, onProgress?: (p: number) => void, stall
 
   function reportProgress(raw: number) {
     const [s, e] = STAGE_RANGE[stage];
-    onProgress?.(s + raw * (e - s));
+    maxProgress = clampProgress(maxProgress, s + raw * (e - s));
+    onProgress?.(maxProgress);
   }
 
   const promise = (async (): Promise<CaptureResult> => {

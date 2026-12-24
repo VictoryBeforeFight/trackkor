@@ -13,13 +13,13 @@ export default function Runs() {
       <h1 className="view">기록</h1>
       <p className="sub">총 {all.length}개 · {sumKm(all).toFixed(1)}km</p>
       <div className="row2" style={{ marginBottom: 14 }}>
-        <button className="btn sm" type="button" onClick={() => openSheet({ type: "add" })}>기록 추가</button>
-        <button className="btn sm ghost" type="button" onClick={() => openSheet({ type: "data" })}>내보내기·불러오기</button>
+        <button className="btn sm" type="button" onClick={() => openSheet({ type: "add" })}>{all.length ? "기록 추가" : "첫 기록 넣기"}</button>
+        <button className="btn sm ghost" type="button" onClick={() => openSheet({ type: "data" })}>{all.length ? "내보내기·불러오기" : "파일에서 불러오기"}</button>
       </div>
       {all.length ? (
         <div className="runs">{all.map((r) => <RunRow key={r.id} r={r} />)}</div>
       ) : (
-        <div className="empty"><b>기록이 비어 있어요</b>날짜, 코스, 거리, 시간만 넣으면 돼요.</div>
+        <div className="empty"><b>아직 기록이 없어요</b>운동 앱 화면을 캡처하거나 직접 넣어 보세요.</div>
       )}
     </>
   );

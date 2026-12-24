@@ -61,6 +61,9 @@ export function loadStorage(): AppStorage {
   }
   let S = r || seed();
   if (!S.submitted) S.submitted = {};
+  // goalSet이 생기기 전에 이미 목표를 25가 아닌 값으로 바꿔 둔 사용자는, 그 값 자체가
+  // "직접 정했다"는 증거이므로 goalSet을 뒤늦게 true로 봐 줍니다.
+  if (!S.goalSet && S.goal !== 25) S.goalSet = true;
   /* 이전 버전에서 예시 기록만 들어 있던 브라우저를 비웁니다.
      기록을 하나라도 직접 추가했으면 seeded가 false라 영향 없습니다. */
   if (S.seeded) {

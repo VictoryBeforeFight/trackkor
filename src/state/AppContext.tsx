@@ -18,7 +18,6 @@ export type SheetState =
   | { type: "nick" }
   | { type: "profile" }
   | { type: "tierStart" }
-  | { type: "tierDetail" }
   | { type: "race" }
   | { type: "data" }
   | { type: "picker" }
@@ -40,6 +39,10 @@ interface Ctx {
   CO: Course | null;
   COURSES: Course[] | null;
   BOARD: BoardRow[] | null;
+  boardLoadedAt: number | null;
+  boardError: boolean;
+  online: boolean;
+  reconnected: boolean;
   hash: string;
   sheet: SheetState;
   promote: PromoteState | null;
@@ -78,9 +81,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [A, setA] = useState<AuthState>(() => loadAuth());
   const aRef = useRef(A);
   aRef.current = A;
+  const sRef = useRef(S);
+  sRef.current = S;
   const [CO, setCO] = useState<Course | null>(null);
   const [COURSES, setCOURSES] = useState<Course[] | null>(null);
   const [BOARD, setBOARD] = useState<BoardRow[] | null>(null);
+  const [boardLoadedAt, setBoardLoadedAt] = useState<number | null>(null);
+  const [boardError, setBoardError] = useState(false);
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [reconnected, setReconnected] = useState(false);
   const [hash, setHash] = useState<string>(() => getHash());
   const [sheet, setSheet] = useState<SheetState>(null);
   const [promote, setPromote] = useState<PromoteState | null>(null);
@@ -146,10 +155,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadCourseCached(slug).then((c) => { setCO(c); return c; }),
     ])
       .then(() => sbLoadBoard(slug))
-      .then((rows) => setBOARD(rows))
-      .catch(() => setBOARD([]));
+      .then((rows) => {
+        setBOARD(rows);
+        setBoardLoadedAt(Date.now());
+        setBoardError((wasError) => { if (wasError) { setReconnected(true); setTimeout(() => setReconnected(false), 2000); } return false; });
+      })
+      // 조회 자체가 실패했을 때(오프라인 등)는 이전에 받아 둔 목록(BOARD)을 지우지 않습니다 —
+      // 지우면 "아직 기록이 없는 코스"와 "못 불러온 것"이 똑같이 빈 목록으로 보여서 구분이 안 됨.
+      .catch(() => setBoardError(true));
   }, [COURSES, courseSlug, loadCourseCached]);
   afterRankRef.current = afterRank;
+
+  // 온라인/오프라인 — 끊겼다가 돌아오면 afterRank를 다시 불러서 boardError를 자연히 풀리게 함
+  useEffect(() => {
+    function onOnline() { setOnline(true); if (sRef.current.bestMode === "rank") afterRankRef.current(); }
+    function onOffline() { setOnline(false); }
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => { window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const switchCourse = useCallback(
     (slug: string) => {
@@ -195,7 +220,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setS((cur) => {
         const afterTier = computeTier(cur.runs, cur.tierGender, cur.tierBirthYear);
         if (!afterTier) return cur;
-        const improved = !beforeTier || gradeRank(afterTier.grade.name) > gradeRank(beforeTier.grade.name);
+        // 휴식 중이던 티어가 새 기록으로 돌아오면, 등급이 올랐는지와 상관없이 항상 보여주고
+        // 비교할 이전 티어가 없는 것으로 봐서 "승급" 대신 처음 공개하는 문구를 씁니다.
+        const recoveredFromResting = !!beforeTier?.resting && !afterTier.resting;
+        const improved = recoveredFromResting || !beforeTier || gradeRank(afterTier.grade.name) > gradeRank(beforeTier.grade.name);
         let next = cur;
         if (!cur.tierResultSeen) {
           next = { ...cur, tierResultSeen: true };
@@ -206,7 +234,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (improved) {
           shown = true;
-          setPromote({ tier: afterTier, isFirst: !beforeTier });
+          setPromote({ tier: afterTier, isFirst: !beforeTier || recoveredFromResting });
         }
         return next;
       });
@@ -234,19 +262,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // 홈 "기록 추가하기") Sheet의 scroll-lock/복원을 건드리지 않게 건너뜁니다.
   useEffect(() => {
     if (!sheet) window.scrollTo(0, 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hash]);
-
-  // #tier 딥링크 — 해시가 실제로 "tier"로 바뀌어 들어왔을 때만(최초 진입 포함) 시트를 엽니다.
-  // hash는 hashchange 이벤트로만 바뀌므로, 폼 저장 등 다른 리렌더로 다시 열리지 않습니다.
-  useEffect(() => {
-    if (hash !== "tier") return;
-    if (computeTier(S.runs, S.tierGender, S.tierBirthYear)) {
-      setSheet({ type: "tierDetail" });
-    } else {
-      setSheet({ type: "tierStart" });
-      trackTier("start");
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash]);
 
@@ -313,12 +328,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
-      S, A, CO, COURSES, BOARD, hash, sheet, promote,
+      S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote,
       courseSlug, coName, coKm,
       mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote,
       afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, hash, sheet, promote, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
+    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

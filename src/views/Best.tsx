@@ -2,6 +2,7 @@ import { diffWord, fmtPace, fmtTime } from "../lib/pace";
 import { parseD } from "../lib/date";
 import { paceSec } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
+import { decideRankBanner } from "../lib/screenStates";
 import { useApp } from "../state/AppContext";
 import SeedBanner from "../components/SeedBanner";
 import { useEffect, useState } from "react";
@@ -118,16 +119,17 @@ function CalcCard() {
 }
 
 function CtaBlock() {
-  const { A, S, CO, courseSlug, openSheet } = useApp();
+  const { A, S, CO, online, boardError, courseSlug, openSheet } = useApp();
   if (!A.token) {
     return <div className="cta"><button className="btn" type="button" onClick={() => openSheet({ type: "auth" })}>로그인하고 내 기록 올리기</button><p className="note">메일로 링크만 받으면 돼요. 비밀번호는 없어요.</p></div>;
   }
   if (!A.nick) {
     return <div className="cta"><button className="btn" type="button" onClick={() => openSheet({ type: "nick" })}>닉네임 정하고 시작하기</button><p className="note">랭킹 보드에 보일 이름이에요.</p></div>;
   }
+  const canSubmit = online && !boardError;
   const n = eligibleRuns(S.runs, CO, courseSlug(), S.submitted).length;
-  const note = n ? `${A.nick}(으)로 참여 중 · 올릴 수 있는 기록 ${n}개` : `${A.nick}(으)로 참여 중`;
-  return <div className="cta"><button className="btn" type="button" onClick={() => openSheet({ type: "picker" })}>내 기록 올리기</button><p className="note">{note}</p></div>;
+  const note = canSubmit ? (n ? `${A.nick}(으)로 참여 중 · 올릴 수 있는 기록 ${n}개` : `${A.nick}(으)로 참여 중`) : "연결되면 올릴 수 있어요";
+  return <div className="cta"><button className="btn" type="button" disabled={!canSubmit} onClick={() => openSheet({ type: "picker" })}>내 기록 올리기</button><p className="note">{note}</p></div>;
 }
 
 function Board() {
@@ -156,7 +158,7 @@ function Board() {
   let body: React.ReactNode;
   if (!rows.length) {
     body = tier === "all" ? (
-      <div className="empty first"><b>1등 자리가 비어있어요</b>{coName()}을 뛰고 지금 올리면 이 코스의 첫 랭커가 돼요.</div>
+      <div className="empty first"><b>이 코스는 아직 비어 있어요</b>첫 기록을 올리면 1위부터 시작해요.</div>
     ) : (
       <div className="empty"><b>이 등급엔 아직 기록이 없어요</b>다른 등급을 확인해 보세요.</div>
     );
@@ -198,8 +200,23 @@ function Board() {
   );
 }
 
+function OfflineBanner() {
+  const { BOARD, boardLoadedAt, boardError, online, reconnected } = useApp();
+  const state = decideRankBanner(online, boardError, !!BOARD);
+  if (reconnected) return <div className="tip good" style={{ marginBottom: 12 }}>다시 연결됐어요</div>;
+  if (state === "none") return null;
+  return (
+    <div className="tip bad" style={{ marginBottom: 12 }}>
+      인터넷에 연결되지 않았어요. 직접 입력은 그대로 되고, 랭킹은 연결되면 새로 불러와요.
+      {state === "offline-with-cache" && boardLoadedAt && (
+        <><br /><span style={{ color: "var(--muted)" }}>{new Date(boardLoadedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 기준으로 받은 순위예요.</span></>
+      )}
+    </div>
+  );
+}
+
 function RankBody() {
-  const { A, BOARD, mutateA } = useApp();
+  const { A, BOARD, boardError, online, mutateA } = useApp();
   // 저장소에는 바로 지우되, 화면에는 이 화면을 떠날 때까지(컴포넌트가 다시 마운트될 때까지) 남겨 둡니다.
   const [flash] = useState(() => A.flash);
   useEffect(() => {
@@ -209,13 +226,15 @@ function RankBody() {
   if (!SB_ON) {
     return <div className="empty"><b>랭킹은 준비 중이에요</b>곧 열어요. 그때까지는 내 기록끼리만 비교해요.</div>;
   }
+  const stillLoading = !BOARD && !boardError && online;
   return (
     <>
       {flash && <><div className="tip bad">{flash}</div><div style={{ height: 12 }} /></>}
+      <OfflineBanner />
       <CourseSel />
       <div style={{ height: 12 }} />
       <CalcCard />
-      {BOARD ? <Board /> : <div className="empty">불러오는 중이에요…</div>}
+      {BOARD ? <Board /> : (stillLoading ? <div className="empty">불러오는 중이에요…</div> : null)}
     </>
   );
 }

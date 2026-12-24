@@ -24,7 +24,7 @@ test("[필수] 읽기 도구(언어 파일)를 못 받으면(네트워크 막힘
   // (실제 사용자에게는 이 전역 변수가 없어서 항상 기본 30초를 씁니다.)
   await page.evaluate(() => { (window as any).__CAPTURE_STALL_MS__ = 400; });
 
-  await page.locator("button", { hasText: "기록 추가" }).click();
+  await page.locator("button", { hasText: /기록 추가|첫 기록 넣기/ }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: "test.png", mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
@@ -36,7 +36,7 @@ test("[필수] 읽기 도구(언어 파일)를 못 받으면(네트워크 막힘
 
 test("캡처가 못 읽은 칸을 직접 채우면 노란 테두리와 안내가 사라진다", async ({ page }) => {
   await page.goto("/#runs");
-  await page.locator("button", { hasText: "기록 추가" }).click();
+  await page.locator("button", { hasText: /기록 추가|첫 기록 넣기/ }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: "test.png", mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),

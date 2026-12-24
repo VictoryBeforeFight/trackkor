@@ -60,12 +60,16 @@ function TierCard() {
   }, [!!t, S.tierResultSeen]);
 
   if (!hasProfile) {
+    const usable = S.runs.filter((r) => r.km >= 4.9).length;
+    const desc = usable ? `5km 기록 ${usable}개가 있어요. 티어 계산에만 써요.` : "티어 계산에만 써요.";
     return (
       <button className="card tiercard" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>
         <div className="tc-top">
-          <span className="tc-cta">많이 뛴 거 말고, 진짜 실력은 몇 티어?</span>
+          <span className="tc-cta">나이와 성별을 넣으면 티어가 나와요</span>
           <span className="tc-chev">&rsaquo;</span>
         </div>
+        <span className="tc-sub">{desc}</span>
+        <span className="tc-sub" style={{ color: "var(--fg)", fontWeight: 700, display: "block", marginTop: 4 }}>티어 정보 넣기</span>
       </button>
     );
   }
@@ -83,7 +87,7 @@ function TierCard() {
   const color = art.ui;
   const pct = t.grade.next ? Math.max(0, Math.min(1, (t.score - t.grade.min) / (t.grade.next[0] - t.grade.min))) : 1;
   return (
-    <button className="card tiercard" type="button" onClick={() => openSheet({ type: "tierDetail" })}>
+    <button className="card tiercard" type="button" onClick={() => { location.hash = "tier"; }}>
       <div className="tc-top">
         <img className="tc-medal" src={tierImg(t.grade.family, tierStep(t.grade.name), "s")} alt="" loading="lazy" width={112} height={112} />
         <div className="tc-main">

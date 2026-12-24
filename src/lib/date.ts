@@ -35,3 +35,9 @@ export function inRange(dateStr: string, from: Date, to: Date): boolean {
   return d >= from && d <= to;
 }
 export const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** 그 날짜로부터 지금까지 지난 주 수(내림) — "마지막 기록이 N주 전이에요" 같은 문구용. */
+export function weeksSince(dateStr: string, from: Date = new Date()): number {
+  const days = Math.floor((from.getTime() - parseD(dateStr).getTime()) / 86400000);
+  return Math.max(0, Math.floor(days / 7));
+}

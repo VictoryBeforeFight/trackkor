@@ -6,8 +6,10 @@ export function TabIcon({ d }: { d: string }) {
 export const TAB_ICONS: Record<string, string> = {
   home: '<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',
   runs: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-  best: '<path d="M5 21V10M12 21V4M19 21V14"/>',
+  best: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 3.5 5M17 6h3c0 3-1 5-3.5 5M12 14v3M8 20h8"/>',
+  tier: '<circle cx="12" cy="14" r="6"/><path d="M8.5 9 6 3M15.5 9 18 3M12 11.5v5"/>',
   race: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
 };
 export function UserIcon() {
   return (

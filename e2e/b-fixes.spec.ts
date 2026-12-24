@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 
 test("1) [필수] 캡처 input에 capture 속성이 없어서 사진첩에서 고를 수 있음", async ({ page }) => {
   await page.goto("/#runs");
-  await page.locator("button", { hasText: "기록 추가" }).click();
+  await page.locator("button", { hasText: /기록 추가|첫 기록 넣기/ }).click();
   await page.waitForTimeout(300);
   const hasCapture = await page.evaluate(() => {
     const input = document.querySelector('input[type="file"]');

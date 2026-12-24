@@ -78,7 +78,7 @@ export default function AddForm({ run }: { run?: Run }) {
     setCapturedKeys(new Set());
     setMissingKeys(new Set());
     setCapturePreserved(
-      preservedKeys.length ? `직접 쓴 ${preservedKeys.map((k) => FIELD_LABEL[k]).join(", ")}는 그대로 뒀어요.` : null,
+      preservedKeys.length ? `직접 쓴 값은 그대로 뒀어요: ${preservedKeys.map((k) => FIELD_LABEL[k]).join(", ")}` : null,
     );
 
     // 자동 테스트 전용 — 30초를 그대로 기다리지 않고 멈춤 감지를 짧게 바꿔서 확인합니다.
