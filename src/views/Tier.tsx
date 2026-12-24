@@ -107,7 +107,7 @@ export default function Tier() {
       <div className="tip flat">{d.getMonth() + 1}.{d.getDate()} {r.course || "러닝"} · {r.km.toFixed(2)}km · {fmtTime(r.sec)}</div>
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>최근 6개월 점수</p>
-      <TierGraph runs={S.runs} tierGender={S.tierGender} tierBirthYear={S.tierBirthYear} lineColor={art.ui} grade={t.grade} />
+      <TierGraph runs={S.runs} tierGender={S.tierGender} tierBirthYear={S.tierBirthYear} grade={t.grade} />
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
       <div className="medalshelf">

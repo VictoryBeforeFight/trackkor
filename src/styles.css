@@ -8,6 +8,10 @@
   --num:"Pretendard Variable","Apple SD Gothic Neo",system-ui,sans-serif;
   --kr:"Pretendard Variable",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
   color-scheme:dark;
+  /* 티어 그래프 선 색 — 어두운 배경에서는 TIER_ART.ui 그대로(대비 8.5:1 이상) */
+  --tier-line-bronze:#D9A48E; --tier-line-silver:#D3D9DF; --tier-line-gold:#F0C23A;
+  --tier-line-platinum:#8FDDD6; --tier-line-diamond:#8FAEFF; --tier-line-master:#FF8CA5;
+  --tier-line-challenger:#C6FF00;
 }
 @media (prefers-color-scheme: light){
   :root{
@@ -17,6 +21,10 @@
     /* 흰 배경에서 글자로 쓰면 대비가 부족해서, 밝은 화면에서만 더 진한 값을 씁니다(4.5:1 이상) */
     --warn:#8A5500; --good:#167C3C;
     color-scheme:light;
+    /* 흰 배경에서도 선이 보이도록 같은 색상에서 더 진하게(모두 흰색 대비 3.3:1 이상) */
+    --tier-line-bronze:#C77959; --tier-line-silver:#7D8FA1; --tier-line-gold:#AD840D;
+    --tier-line-platinum:#2F9A90; --tier-line-diamond:#5785FF; --tier-line-master:#FF456D;
+    --tier-line-challenger:#779900;
   }
 }
 *,*::before,*::after{box-sizing:border-box}

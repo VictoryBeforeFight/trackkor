@@ -105,3 +105,55 @@ test("6) 점을 누르면 아래 캡션이 그 기록으로 바뀌고, 키보드
   await page.keyboard.press("ArrowRight");
   await expect(cap).toHaveText(firstCaption);
 });
+
+test("1) 쉬는 구간으로 들어갈 때 선이 사라지지 않고 평평하게 이어짐", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      runs: [
+        { id: "1", date: "2026-07-10", course: "탄천", km: 10, sec: 45 * 60, hr: "", note: "" },
+        { id: "2", date: "2026-10-20", course: "한강", km: 10, sec: 55 * 60, hr: "", note: "" },
+      ],
+      races: [], tierGender: "m", tierBirthYear: 1992,
+    }));
+  });
+  await page.clock.setFixedTime(new Date("2026-12-25T09:00:00"));
+  await page.goto("/#tier");
+  const svg = page.locator("svg[aria-label*='6개월 점수']");
+  const paths = svg.locator("path");
+  await expect(paths).toHaveCount(2);
+  for (const d of await paths.all()) {
+    const dAttr = (await d.getAttribute("d"))!;
+    const xs = [...dAttr.matchAll(/[ML]([\d.]+) /g)].map((m) => +m[1]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(10); // 점 하나가 아니라 폭이 있는 선 — 사라지지 않음
+  }
+});
+
+for (const width of [390, 430]) {
+  test(`2) ${width}px에서 점 8개를 하나씩 누르면 누른 점이 그대로 골라짐`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.addInitScript((dates) => {
+      localStorage.setItem("track_mvp_v1", JSON.stringify({
+        seeded: false, name: "러너", goal: 25, submitted: {},
+        runs: dates.map((d: string, i: number) => ({
+          id: String(i), date: d, course: "탄천", km: 5, sec: 1500 + i * 5, hr: "", note: "",
+        })),
+        races: [], tierGender: "m", tierBirthYear: 1995,
+      }));
+    }, Array.from({ length: 8 }, (_, i) => daysAgo(170 - i * 20)));
+    await page.goto("/#tier");
+
+    const svg = page.locator("svg[aria-label*='6개월 점수']");
+    const cap = page.locator(".tiergraph-cap");
+    const dots = svg.locator("circle");
+    await expect(dots).toHaveCount(8);
+    for (let i = 0; i < 8; i++) {
+      const dot = dots.nth(i);
+      await dot.scrollIntoViewIfNeeded();
+      await dot.click({ force: true });
+      const r = await dot.getAttribute("r");
+      expect(r).toBe("6"); // 누른 점 자신이 선택(반지름 6)됨
+      await expect(cap).not.toHaveText(""); // 캡션도 갱신됨
+    }
+  });
+}

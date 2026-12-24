@@ -1,24 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
-import { parseD } from "../lib/date";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { iso, parseD } from "../lib/date";
 import { fmtTime } from "../lib/pace";
-import { FAMILIES, FAMILY_MIN, tierGraphData, type Gender, type GradeInfo, type Run } from "../lib/tier";
+import { FAMILIES, FAMILY_MIN, TIER_ART, tierGraphData, type Gender, type GradeInfo, type Run } from "../lib/tier";
 
-const W = 320;
 const H = 190;
 const PAD_L = 52;
 const PAD_R = 8;
 const PAD_T = 10;
 const PAD_B = 22; // 아래 월 이름 자리
+const DEFAULT_W = 320; // 실제 폭을 재기 전 첫 렌더용
 
+/* 1일이 since~today 안에 드는 달만(부분 달은 건너뜀) */
 function monthTicks(sinceISO: string, todayISO_: string): { date: string; label: string }[] {
   const since = parseD(sinceISO), today = parseD(todayISO_);
   const ticks: { date: string; label: string }[] = [];
   let y = since.getFullYear(), m = since.getMonth();
+  if (since.getDate() !== 1) { m++; if (m > 11) { m = 0; y++; } }
   while (true) {
     const first = new Date(y, m, 1);
-    const tickDate = first < since ? since : first;
-    if (tickDate > today) break;
-    ticks.push({ date: tickDate.toISOString().slice(0, 10), label: m + 1 + "월" });
+    if (first > today) break;
+    ticks.push({ date: iso(first), label: m + 1 + "월" });
     m++;
     if (m > 11) { m = 0; y++; }
   }
@@ -49,14 +50,26 @@ function stepPath(points: { date: string; score: number }[], xOf: (d: string) =>
 }
 
 export default function TierGraph({
-  runs, tierGender, tierBirthYear, lineColor, grade,
+  runs, tierGender, tierBirthYear, grade,
 }: {
   runs: Run[];
   tierGender?: Gender | "";
   tierBirthYear?: number;
-  lineColor: string;
   grade: GradeInfo;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(DEFAULT_W);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width) setW(width);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const g = tierGraphData(runs, tierGender, tierBirthYear);
   const dots = useMemo(() => g?.dots ?? [], [g]);
   const lastDotDate = dots[dots.length - 1]?.date;
@@ -70,7 +83,7 @@ export default function TierGraph({
   const xOf = (dateStr: string) => {
     const t = parseD(dateStr).getTime();
     const span = Math.max(1, today - since);
-    return PAD_L + ((t - since) / span) * (W - PAD_L - PAD_R);
+    return PAD_L + ((t - since) / span) * (w - PAD_L - PAD_R);
   };
 
   const scores = [...g.dots.map((d) => d.score), ...g.segments.flat().map((d) => d.score)];
@@ -101,8 +114,7 @@ export default function TierGraph({
     : `최근 6개월 점수 그래프. 시작 ${g.start}점, 지금 ${g.current}점, 최고 ${g.best}점.`;
 
   function pickNearest(clientX: number, rect: DOMRect) {
-    const scale = rect.width / W;
-    const x = (clientX - rect.left) / scale;
+    const x = clientX - rect.left; // svg 폭(w)과 rect 폭이 1:1이라 scale 보정이 필요 없음
     let bestI = 0, bestD = Infinity;
     dots.forEach((d, i) => {
       const dx = Math.abs(xOf(d.date) - x);
@@ -114,11 +126,12 @@ export default function TierGraph({
   const sel = dots[Math.min(selIdx, dots.length - 1)];
   const dd = parseD(sel.date);
   const caption = `${dd.getMonth() + 1}.${dd.getDate()} · ${sel.run.km.toFixed(2)}km · ${fmtTime(sel.run.sec)} · ${sel.score}점`;
+  const lineColor = `var(--tier-line-${TIER_ART[grade.family].id})`;
 
   return (
-    <div className="tiergraph">
+    <div className="tiergraph" ref={wrapRef}>
       <svg
-        viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label={summary}
+        viewBox={`0 0 ${w} ${H}`} width={w} height={H} role="img" aria-label={summary}
         tabIndex={0} style={{ cursor: "pointer", touchAction: "manipulation" }}
         onPointerDown={(e) => pickNearest(e.clientX, e.currentTarget.getBoundingClientRect())}
         onKeyDown={(e) => {
@@ -130,7 +143,7 @@ export default function TierGraph({
           const y = yOf(b.min);
           return (
             <g key={b.name}>
-              <line x1={PAD_L} x2={W - PAD_R} y1={y} y2={y} stroke="var(--line)" strokeWidth={1} />
+              <line x1={PAD_L} x2={w - PAD_R} y1={y} y2={y} stroke="var(--line)" strokeWidth={1} />
               <text x={0} y={y + 4} fontSize={13} fill="var(--faint)">{b.name}</text>
             </g>
           );

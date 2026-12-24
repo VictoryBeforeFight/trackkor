@@ -247,7 +247,11 @@ export function tierGraphData(
   for (const date of eventDates) {
     const score = rollingBest(date);
     if (score === null) {
-      if (cur.length) segments.push(cur);
+      // 쉬는 구간으로 들어가는 날: 직전 점수가 끝나는 지점(이탈일)까지 평평한 선으로 채움
+      if (cur.length) {
+        if (lastScore !== null) cur.push({ date, score: lastScore });
+        segments.push(cur);
+      }
       cur = [];
       lastScore = null;
       continue;

@@ -78,6 +78,21 @@ describe("tierGraphData", () => {
     }
   });
 
+  it("1) 쉬는 구간으로 들어갈 때 선이 사라지지 않고, 기록일부터 56일(이탈일)까지 평평하게 이어짐", () => {
+    // 검수에서 재현된 값: 기준일 2026-12-25, 2026-07-10 10km 45:00 / 2026-10-20 10km 55:00
+    const runs = [run("a", "2026-07-10", 10, 45 * 60), run("b", "2026-10-20", 10, 55 * 60)];
+    const g = tierGraphData(runs, "m", 1992, "2026-12-25")!;
+    expect(g.current).toBeNull(); // 오늘은 둘 다 56일 밖 — 쉬는 중
+    expect(g.segments.length).toBe(2);
+    for (const seg of g.segments) {
+      expect(seg.length).toBeGreaterThanOrEqual(2); // 평평한 선(시작점+이탈일)
+      const start = parseD(seg[0].date), end = parseD(seg[seg.length - 1].date);
+      const days = Math.round((end.getTime() - start.getTime()) / 86400000);
+      expect(days).toBe(56);
+      expect(seg[seg.length - 1].score).toBe(seg[0].score); // 평평함
+    }
+  });
+
   it("start/best가 segments·dots에서 올바르게 뽑힘", () => {
     const runs = [run("a", "2026-12-01", 5, 1600), run("b", "2026-12-10", 5, 1400)];
     const g = tierGraphData(runs, "m", 1995, "2026-12-20")!;
