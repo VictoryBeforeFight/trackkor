@@ -1,4 +1,4 @@
-import { DOW, addD, iso, inRange, parseD, todayISO, weekStart } from "../lib/date";
+import { DOW, addD, iso, inRange, parseD, todayISO, weekStart, weeksSince } from "../lib/date";
 import { avgPace, diffWord, fmtPace, fmtTime, sumKm } from "../lib/pace";
 import { sorted } from "../lib/runs";
 import { TIER_ART, computeTier, hasTierProfile, tierImg, tierStep } from "../lib/tier";
@@ -91,14 +91,18 @@ function TierCard() {
       <div className="tc-top">
         <img className="tc-medal" src={tierImg(t.grade.family, tierStep(t.grade.name), "s")} alt="" loading="lazy" width={112} height={112} />
         <div className="tc-main">
-          <span className="tc-label">예상 티어{t.resting ? " · 휴식 중" : ""}</span>
+          <span className="tc-label">예상 티어{t.resting && <span className="rest-badge">쉬는 중</span>}</span>
           <span className="tc-name" style={{ color }}>{t.grade.name}</span>
           <span className="tc-score num">{t.score}점</span>
         </div>
         <span className="tc-chev">&rsaquo;</span>
       </div>
-      <div className="tc-bar"><i style={{ width: Math.round(pct * 100) + "%", background: color }} /></div>
-      <span className="tc-sub">{t.grade.next ? <>{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</> : "가장 높은 티어예요"}</span>
+      {!t.resting && <div className="tc-bar"><i style={{ width: Math.round(pct * 100) + "%", background: color }} /></div>}
+      <span className="tc-sub">
+        {t.resting
+          ? `마지막 기록이 ${weeksSince(t.run.date)}주 전이에요. 5km 한 번이면 티어가 돌아와요.`
+          : t.grade.next ? <>{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</> : "가장 높은 티어예요"}
+      </span>
     </button>
   );
 }

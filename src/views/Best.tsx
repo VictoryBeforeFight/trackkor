@@ -1,52 +1,10 @@
-import { diffWord, fmtPace, fmtTime } from "../lib/pace";
+import { fmtTime } from "../lib/pace";
 import { parseD } from "../lib/date";
-import { paceSec } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
 import { decideRankBanner } from "../lib/screenStates";
 import { useApp } from "../state/AppContext";
 import SeedBanner from "../components/SeedBanner";
 import { useEffect, useState } from "react";
-
-function MineBody() {
-  const { S, mutateS } = useApp();
-  const courses: Record<string, typeof S.runs> = {};
-  S.runs.forEach((r) => {
-    const c = r.course || "기타";
-    (courses[c] = courses[c] || []).push(r);
-  });
-  const names = Object.keys(courses).sort((a, b) => courses[b].length - courses[a].length);
-  if (!names.length) {
-    return <div className="empty"><b>비교할 기록이 없어요</b>같은 코스를 두 번 이상 달리면 기록이 줄었는지 보여드려요.</div>;
-  }
-  const cur = S.bestTab && courses[S.bestTab] ? S.bestTab : names[0];
-  const list = courses[cur].slice().sort((a, b) => paceSec(a) - paceSec(b));
-  const best = list[0];
-  const worst = list[list.length - 1];
-  return (
-    <>
-      <div className="seg">
-        {names.map((n) => (
-          <button key={n} type="button" aria-pressed={n === cur} onClick={() => mutateS((s) => { s.bestTab = n; })}>{n}</button>
-        ))}
-      </div>
-      <ul className="rank">
-        {list.map((r, i) => {
-          const d = parseD(r.date);
-          return (
-            <li key={r.id} className={i === 0 ? "best" : undefined}>
-              <b className="n">{i + 1}</b>
-              <span className="nm">{r.km.toFixed(2)}km<span className="dt">{d.getMonth() + 1}.{d.getDate()}</span></span>
-              <span className="tm">{fmtPace(paceSec(r))}/km</span>
-            </li>
-          );
-        })}
-      </ul>
-      {list.length > 1 && (
-        <div className="tip">가장 빠른 날과 가장 느린 날의 페이스 차이는 <b className="num">{diffWord(paceSec(worst) - paceSec(best))}</b>예요.</div>
-      )}
-    </>
-  );
-}
 
 function CourseSel() {
   const { COURSES, courseSlug, switchCourse } = useApp();
@@ -240,18 +198,12 @@ function RankBody() {
 }
 
 export default function Best() {
-  const { S, mutateS } = useApp();
-  const mode = S.bestMode === "rank" ? "rank" : "mine";
   return (
     <>
       <SeedBanner />
-      <h1 className="view">베스트</h1>
-      <p className="sub">{mode === "mine" ? "코스별 내 최고 기록 · 페이스 빠른 순" : "코스를 골라 환산 기록 순위를 봐요"}</p>
-      <div className="seg">
-        <button type="button" aria-pressed={mode === "mine"} onClick={() => mutateS((s) => { s.bestMode = "mine"; })}>내 기록</button>
-        <button type="button" aria-pressed={mode === "rank"} onClick={() => mutateS((s) => { s.bestMode = "rank"; })}>코스 랭킹</button>
-      </div>
-      {mode === "mine" ? <MineBody /> : <RankBody />}
+      <h1 className="view">랭킹</h1>
+      <p className="sub">코스를 골라 환산 기록 순위를 봐요</p>
+      <RankBody />
     </>
   );
 }

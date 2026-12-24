@@ -91,6 +91,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [reconnected, setReconnected] = useState(false);
   const [hash, setHash] = useState<string>(() => getHash());
+  const hashRef = useRef(hash);
+  hashRef.current = hash;
   const [sheet, setSheet] = useState<SheetState>(null);
   const [promote, setPromote] = useState<PromoteState | null>(null);
 
@@ -121,7 +123,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const closeSheet = useCallback(() => {
     setSheet(null);
     setS((cur) => {
-      if (cur.bestMode === "rank") {
+      if (hashRef.current === "best") {
         // afterRank는 아래에서 selectedSlug 기준으로 다시 불려짐(afterRank 참조)
         queueMicrotask(() => afterRankRef.current && afterRankRef.current());
       }
@@ -158,7 +160,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .then((rows) => {
         setBOARD(rows);
         setBoardLoadedAt(Date.now());
-        setBoardError((wasError) => { if (wasError) { setReconnected(true); setTimeout(() => setReconnected(false), 2000); } return false; });
+        setBoardError(false);
       })
       // 조회 자체가 실패했을 때(오프라인 등)는 이전에 받아 둔 목록(BOARD)을 지우지 않습니다 —
       // 지우면 "아직 기록이 없는 코스"와 "못 불러온 것"이 똑같이 빈 목록으로 보여서 구분이 안 됨.
@@ -168,13 +170,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // 온라인/오프라인 — 끊겼다가 돌아오면 afterRank를 다시 불러서 boardError를 자연히 풀리게 함
   useEffect(() => {
-    function onOnline() { setOnline(true); if (sRef.current.bestMode === "rank") afterRankRef.current(); }
+    function onOnline() { setOnline(true); if (hashRef.current === "best") afterRankRef.current(); }
     function onOffline() { setOnline(false); }
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => { window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 오프라인 띠(오프라인이거나 조회 실패)가 떠 있다가 사라지는 순간(원인이 뭐든) "다시 연결됐어요"를
+  // 2초 보여 줍니다 — 브라우저가 오프라인이었는지, 조회만 실패했는지는 가리지 않습니다.
+  const bannerWasShowingRef = useRef(false);
+  useEffect(() => {
+    const showing = !online || boardError;
+    if (bannerWasShowingRef.current && !showing) {
+      setReconnected(true);
+      const t = setTimeout(() => setReconnected(false), 2000);
+      bannerWasShowingRef.current = showing;
+      return () => clearTimeout(t);
+    }
+    bannerWasShowingRef.current = showing;
+  }, [online, boardError]);
 
   const switchCourse = useCallback(
     (slug: string) => {
@@ -252,11 +268,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  // 베스트 탭 + 랭킹 모드로 들어오면 보드를 불러옴 (코스/로그인 상태가 바뀌어도 다시)
+  // 랭킹 탭에 들어오면 보드를 불러옴 (코스/로그인 상태가 바뀌어도 다시)
   useEffect(() => {
-    if (hash === "best" && S.bestMode === "rank") afterRank();
+    if (hash === "best") afterRank();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hash, S.bestMode, S.course, A.token, A.nick]);
+  }, [hash, S.course, A.token, A.nick]);
 
   // 탭을 옮기면(해시가 바뀌면) 스크롤을 맨 위로 — 단, 그 해시 변경이 시트를 연 것이면(#tier,
   // 홈 "기록 추가하기") Sheet의 scroll-lock/복원을 건드리지 않게 건너뜁니다.
@@ -286,9 +302,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (a2 !== A) {
       setA(a2);
       saveAuth(a2);
-      mutateS((s) => {
-        s.bestMode = "rank";
-      });
       // consumeHash가 history.replaceState로 #best로 바꿨지만 replaceState는
       // hashchange를 안 일으켜서 hash 상태가 옛 값(#access_token=.../#error=...)에 그대로 남음 — 직접 맞춤
       setHash(getHash());
@@ -319,7 +332,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         setA(merged);
         saveAuth(merged);
-        if (S.bestMode === "rank") afterRank();
+        if (hashRef.current === "best") afterRank();
         if (openSubmit) setSheet({ type: "submit", id: openSubmit });
       })
       .catch(() => {});

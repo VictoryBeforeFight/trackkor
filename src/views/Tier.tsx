@@ -7,7 +7,33 @@ import { loadCardFonts, loadImg, drawTierCard, shareTierColorCard } from "../lib
 import { trackTier } from "../lib/analytics";
 import { useApp } from "../state/AppContext";
 import TierMedalCanvas from "../components/TierMedalCanvas";
-import TierStartSheet from "../sheets/TierStartSheet";
+
+function NoProfileScreen() {
+  const { S, openSheet } = useApp();
+  const usable = S.runs.filter((r) => r.km >= 4.9).length;
+  const desc = usable ? `5km 기록 ${usable}개가 있어요. 티어 계산에만 써요.` : "티어 계산에만 써요.";
+  return (
+    <>
+      <h1 className="view">티어</h1>
+      <p className="sub">{desc}</p>
+      <div className="card">
+        <p>나이와 성별을 넣으면 티어가 나와요</p>
+      </div>
+      <div style={{ height: 14 }} />
+      <button className="btn" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>티어 정보 넣기</button>
+      <div style={{ height: 20 }} />
+      <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
+      <div className="medalshelf">
+        {medalShelf(S.runs, S.tierGender, S.tierBirthYear).map((slot) => (
+          <div className="medal-slot off" key={slot.family}>
+            <img src={tierImg(slot.family, slot.step, "s")} alt="" loading="lazy" />
+            <b>{slot.family}</b><span>{slot.sub}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 function NoRecordScreen() {
   const { S, openSheet } = useApp();
@@ -42,15 +68,14 @@ export default function Tier() {
   const photoInput = useRef<HTMLInputElement>(null);
 
   // #tier 탭에 들어올 때마다 한 번씩만 셉니다 — 재렌더가 아니라 이 뷰가 새로 마운트될 때(해시가
-  // 실제로 바뀌어 들어올 때)만 실행되므로 다른 탭을 오가도 중복 집계되지 않습니다. 티어가 아직
-  // 없으면(성별·출생연도 미설정) 기존과 같이 start도 같이 셉니다.
+  // 실제로 바뀌어 들어올 때)만 실행되므로 다른 탭을 오가도 중복 집계되지 않습니다. "시작"은
+  // 화면을 보는 것만으로 세지 않고, "티어 정보 넣기"를 실제로 누를 때만 셉니다.
   useEffect(() => {
     trackTier("view");
-    if (state === "no-profile") trackTier("start");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (state === "no-profile") return <TierStartSheet />;
+  if (state === "no-profile") return <NoProfileScreen />;
   if (state === "no-record") return <NoRecordScreen />;
   if (!t) return null;
 
@@ -105,10 +130,10 @@ export default function Tier() {
       <h1 className="view">티어</h1>
       <p className="sub">예상 티어와 메달장</p>
       <TierMedalCanvas family={t.grade.family} step={tierStep(t.grade.name)} grayscale={t.resting} />
-      <h2 style={{ color, textAlign: "center" }}>{t.grade.name}{t.resting ? " · 휴식 중" : ""}</h2>
+      <h2 style={{ color, textAlign: "center" }}>{t.grade.name}{t.resting && <span className="rest-badge">쉬는 중</span>}</h2>
       <p className="meta" style={{ textAlign: "center" }}>예상 티어 · {t.score}점</p>
-      <div className="tc-bar" style={{ marginBottom: 8 }}><i style={{ width: pct + "%", background: color }} /></div>
-      {t.grade.next && <p className="hint" style={{ margin: "0 0 14px" }}>{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</p>}
+      {!t.resting && <div className="tc-bar" style={{ marginBottom: 8 }}><i style={{ width: pct + "%", background: color }} /></div>}
+      {!t.resting && t.grade.next && <p className="hint" style={{ margin: "0 0 14px" }}>{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</p>}
       {body}
       <div style={{ height: 6 }} />
       <p className="hint" style={{ marginBottom: 4 }}>이 티어를 만든 기록</p>

@@ -22,7 +22,6 @@ export interface AppStorage {
   runs: Run[];
   races: Race[];
   course?: string;
-  bestMode?: "mine" | "rank";
   bestTab?: string;
   bestTier?: string;
   tierGender?: "m" | "f" | "";

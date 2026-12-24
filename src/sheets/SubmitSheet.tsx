@@ -61,7 +61,6 @@ export default function SubmitSheet({ id }: { id: string }) {
         mutateS((s) => {
           s.submitted[runId] = s.submitted[runId] || {};
           s.submitted[runId][courseSlug()] = true;
-          s.bestMode = "rank";
         });
         const rec = (rows && rows[0]) || null;
         afterRank();

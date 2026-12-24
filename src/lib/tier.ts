@@ -163,7 +163,7 @@ export function medalShelf(runs: Run[], tierGender?: Gender | "", tierBirthYear?
   return FAMILIES.map((f, i) => {
     const reached = i <= bestIdx;
     const step = i === bestIdx ? bestStep : 1;
-    const sub = i > bestIdx ? `${FAMILY_MIN[f]}점부터` : i === curIdx ? "지금 티어" : "받음";
+    const sub = i > bestIdx ? (f === "브론즈" ? "첫 5km" : `${FAMILY_MIN[f]}점부터`) : i === curIdx ? "지금 티어" : "받음";
     return { family: f, reached, step, sub };
   });
 }

@@ -130,8 +130,6 @@ test("5) 모르는 해시로 들어오면 홈 탭에 불이 들어옴", async ({
 test("6) 코스 랭킹에서 코스 선택 아래 12px 간격이 있음", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 844 });
   await page.goto("/#best");
-  await page.waitForTimeout(500);
-  await page.locator('button:has-text("코스 랭킹")').click().catch(() => {});
   await page.waitForTimeout(1500);
   const gap = await page.evaluate(() => {
     const sel = document.querySelector("#courseSelect");

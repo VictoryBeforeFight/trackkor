@@ -1,10 +1,11 @@
+import { todayISO } from "../lib/date";
 import { useApp } from "../state/AppContext";
 import { UserIcon } from "../components/Icons";
 
 export default function Me() {
   const { A, S, openSheet } = useApp();
   const loggedIn = !!(A.token && A.nick);
-  const races = S.races.filter((r) => r.date >= new Date().toISOString().slice(0, 10));
+  const races = S.races.filter((r) => r.date >= todayISO());
 
   function onAuthRow() {
     if (!A.token) { openSheet({ type: "auth" }); return; }
