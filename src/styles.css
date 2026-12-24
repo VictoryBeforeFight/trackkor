@@ -81,7 +81,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .run .d span{font-size:11px;color:var(--faint)}
 .run .m{flex:1;min-width:0}
 .run .m b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.run .m span{font-size:11.5px;color:var(--muted)}
+.run .m span:not(.pb):not(.up){font-size:11.5px;color:var(--muted)}
 .run .k{flex:none;text-align:right}
 .run .k b{display:block;font-family:var(--num);font-size:16px;font-weight:700}
 .run .k span{font-size:11px;color:var(--muted)}

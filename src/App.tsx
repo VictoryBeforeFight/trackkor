@@ -53,6 +53,17 @@ function SheetHost() {
   }
 }
 
+function SaveFailBanner() {
+  const { saveFailed, openSheet } = useApp();
+  if (!saveFailed) return null;
+  return (
+    <div className="tip bad" style={{ margin: "0 20px 12px" }}>
+      방금 바꾼 내용이 이 기기에 저장되지 않았어요. 저장 공간이 꽉 찼을 수 있어요 — 기록이 사라지기 전에{" "}
+      <button type="button" style={{ color: "inherit", fontWeight: 700, textDecoration: "underline" }} onClick={() => openSheet({ type: "data" })}>내보내기</button>로 백업해 주세요.
+    </div>
+  );
+}
+
 function Shell() {
   const { hash, promote } = useApp();
   return (
@@ -61,6 +72,7 @@ function Shell() {
         <span className="logo">TRACK<b>.</b></span>
         <WhoButton />
       </header>
+      <SaveFailBanner />
       <main id="view"><CurrentView /></main>
       <p className="foot" id="foot">기록은 이 브라우저에 저장돼요<br />랭킹에 올린 기록만 서버에 보관돼요</p>
       <Tabs current={VIEWS[hash] ? hash : "home"} />
