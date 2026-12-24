@@ -11,12 +11,20 @@
    m/ 메달 이미지, Pretendard 글꼴(cdn.jsdelivr.net)도 안 바뀌는 자원이라 캐시 우선.
    courses/privacy/terms 등 다른 정적 HTML은 네트워크 우선 + 오프라인일 때만 캐시로 대체.
    Supabase 등 그 외 외부 요청은 그대로 통과. */
-var SHELL_CACHE = "track-shell-v5";
+var SHELL_CACHE = "track-shell-v6";
 var ASSET_CACHE = "track-asset-v1"; /* Vite 해시 파일 — 내용이 바뀌면 파일명도 바뀌므로 버전을 올릴 일이 거의 없음 */
 var IMG_CACHE = "track-img-v1"; /* m/의 메달 이미지 파일을 바꿀 때는 파일 이름을 바꾸거나 이 버전을 올리세요 */
 var FONT_CACHE = "track-font-v1";
 var ALL_CACHES = [SHELL_CACHE, ASSET_CACHE, IMG_CACHE, FONT_CACHE];
-var STATIC = ["./manifest.json", "./icon-192.png", "./icon-512.png"];
+var STATIC = [
+  "./manifest.json",
+  "./icon-192-v2.png",
+  "./icon-512-v2.png",
+  "./icon-512-maskable-v2.png",
+  "./apple-touch-icon-v2.png",
+  "./favicon-v2.svg",
+  "./favicon-32-v2.png",
+];
 
 function assetUrls(html) {
   var out = [], re = /(?:src|href)="(\/assets\/[^"]+)"/g, m;

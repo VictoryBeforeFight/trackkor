@@ -43,8 +43,7 @@ button:active,a.btn:active,.tabs a:active{opacity:.7}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 /* 홈·티어는 자체 히어로가 상태표시줄 영역까지 직접 채워서, 이 고정 띠는 투명하게 둡니다 */
 body[data-view="home"]::before,body[data-view="tier"]::before{background:transparent}
-.logo{font-family:var(--num);font-weight:700;font-size:19px;letter-spacing:.06em}
-.logo b{color:var(--brand)}
+.logo{height:20px;min-height:18px;width:auto;display:block}
 .who{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--muted);min-width:44px;min-height:44px}
 .avatar{width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--fg)}
 

@@ -1,5 +1,10 @@
 import { TIER_ART, tierImg } from "./tier";
 
+/* 로고 워드마크 패스. viewBox가 "0 12 264.08 76"이라(y 12~88) 기준선은 88, 캡 높이는 29.5. */
+const LOGO_PATH =
+  "M0 12H56A31.75 31.75 0 0 1 56 75.5H39V65.5H56A21.75 21.75 0 0 0 56 22H0ZM0 29.5H56A14.25 14.25 0 0 1 56 58H39V48H56A4.25 4.25 0 0 0 56 39.5H0ZM13 29.5H25V88H13ZM39 29.5H51V88H39ZM55 65.5H68.44L85.99 88H72.55ZM95.75 88V33A21 21 0 0 1 137.75 33V88H125.75V33A9 9 0 0 0 107.75 33V88ZM107.25 57.6H126.25V67.6H107.25ZM194.75 12H186.75A38 38 0 0 0 186.75 88H194.75V76H186.75A26 26 0 0 1 186.75 24H194.75ZM205.75 12H217.75V88H205.75ZM216.75 44.12L233.75 12H248.75L216.75 62.12ZM226.75 44.68H240.25L264.08 88H250.58Z";
+const logoPath2D = new Path2D(LOGO_PATH);
+
 /* 승급 회전. -turn 이미지: 8×8칸에 63장, 정면까지 남은 각도 순서.
    0~45도는 2.8도 간격, 180도까지 5도 간격, 그 뒤는 9도 간격 — 확정 시안(tier-code)의 TURN/drawTurn 그대로. */
 export const TURN: number[] = (() => {
@@ -156,9 +161,12 @@ export function drawTierCard(name: string, score: number, medalImg: HTMLImageEle
   }
   ctx.restore();
   ctx.fillStyle = on;
-  ctx.textAlign = "left";
-  ctx.font = "700 52px 'Pretendard Variable',sans-serif";
-  ctx.fillText("TRACK.", 72, 302);
+  ctx.save();
+  const logoScale = 0.65; // 패스 좌표(y 12~88, 기준선 88)를 예전 52px 글자와 비슷한 높이로
+  ctx.translate(72, 302 - logoScale * 88);
+  ctx.scale(logoScale, logoScale);
+  ctx.fill(logoPath2D);
+  ctx.restore();
   ctx.textAlign = "right";
   ctx.font = "500 34px 'Pretendard Variable',sans-serif";
   ctx.fillText("trackkor.vercel.app", W - 72, 300);

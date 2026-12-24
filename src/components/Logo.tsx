@@ -1,19 +1,13 @@
-export function LaneT({ size = 19 }: { size?: number }) {
-  return (
-    <svg
-      viewBox="0 0 100 100" width={size} height={size} aria-hidden="true"
-      fill="none" stroke="currentColor" strokeWidth="13"
-    >
-      <path d="M8 18H92M8 37H19Q41 37 41 59V92M92 37H81Q59 37 59 59V92" />
-    </svg>
-  );
-}
+const WORDMARK_D =
+  "M0 12H56A31.75 31.75 0 0 1 56 75.5H39V65.5H56A21.75 21.75 0 0 0 56 22H0ZM0 29.5H56A14.25 14.25 0 0 1 56 58H39V48H56A4.25 4.25 0 0 0 56 39.5H0ZM13 29.5H25V88H13ZM39 29.5H51V88H39ZM55 65.5H68.44L85.99 88H72.55ZM95.75 88V33A21 21 0 0 1 137.75 33V88H125.75V33A9 9 0 0 0 107.75 33V88ZM107.25 57.6H126.25V67.6H107.25ZM194.75 12H186.75A38 38 0 0 0 186.75 88H194.75V76H186.75A26 26 0 0 1 186.75 24H194.75ZM205.75 12H217.75V88H205.75ZM216.75 44.12L233.75 12H248.75L216.75 62.12ZM226.75 44.68H240.25L264.08 88H250.58Z";
 
 export function Wordmark() {
   return (
-    <span className="logo" role="img" aria-label="TRACK">
-      <LaneT />
-      RACK
-    </span>
+    <svg
+      className="logo" viewBox="0 12 264.08 76" role="img" aria-label="TRACK"
+      fill="currentColor"
+    >
+      <path d={WORDMARK_D} />
+    </svg>
   );
 }
