@@ -226,6 +226,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, S.bestMode, S.course, A.token, A.nick]);
 
+  // #tier 딥링크 — 해시가 실제로 "tier"로 바뀌어 들어왔을 때만(최초 진입 포함) 시트를 엽니다.
+  // hash는 hashchange 이벤트로만 바뀌므로, 폼 저장 등 다른 리렌더로 다시 열리지 않습니다.
+  useEffect(() => {
+    if (hash !== "tier") return;
+    if (computeTier(S.runs, S.tierGender, S.tierBirthYear)) {
+      setSheet({ type: "tierDetail" });
+    } else {
+      setSheet({ type: "tierStart" });
+      trackTier("start");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash]);
+
   // Escape로 시트/승급 화면 닫기
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
