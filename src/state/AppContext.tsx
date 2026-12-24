@@ -226,6 +226,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, S.bestMode, S.course, A.token, A.nick]);
 
+  // 탭을 옮기면(해시가 바뀌면) 스크롤을 맨 위로 — 단, 그 해시 변경이 시트를 연 것이면(#tier,
+  // 홈 "기록 추가하기") Sheet의 scroll-lock/복원을 건드리지 않게 건너뜁니다.
+  useEffect(() => {
+    if (!sheet) window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash]);
+
   // #tier 딥링크 — 해시가 실제로 "tier"로 바뀌어 들어왔을 때만(최초 진입 포함) 시트를 엽니다.
   // hash는 hashchange 이벤트로만 바뀌므로, 폼 저장 등 다른 리렌더로 다시 열리지 않습니다.
   useEffect(() => {
@@ -263,6 +270,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       mutateS((s) => {
         s.bestMode = "rank";
       });
+      // consumeHash가 history.replaceState로 #best로 바꿨지만 replaceState는
+      // hashchange를 안 일으켜서 hash 상태가 옛 값(#access_token=.../#error=...)에 그대로 남음 — 직접 맞춤
+      setHash(getHash());
     }
     if (!SB_ON) return;
     (shouldLoadMe ? sbLoadMe(a2) : Promise.resolve(a2))
@@ -274,14 +284,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       })
       .then((a4) => {
-        setA(a4);
-        saveAuth(a4);
+        // flash는 건드리지 않습니다 — a2/a3/a4는 consumeHash가 만든 flash를 그대로 들고 있어서,
+        // 그 flash를 이미 다른 화면(베스트 탭)이 한 번 보여주고 지운 뒤에 이 비동기 체인이
+        // 뒤늦게 setA(a4)로 덮어쓰면 flash가 다시 살아나 버립니다.
+        setA((prev) => {
+          const merged: AuthState = { ...a4, flash: prev.flash };
+          saveAuth(merged);
+          return merged;
+        });
         if (S.bestMode === "rank") afterRank();
         if (a4.pending && a4.token && a4.nick) {
           const pend = a4.pending;
           const { pending, ...rest } = a4;
-          setA(rest);
-          saveAuth(rest);
+          setA((prev) => {
+            const merged: AuthState = { ...rest, flash: prev.flash };
+            saveAuth(merged);
+            return merged;
+          });
           setSheet({ type: "submit", id: pend });
         }
       })

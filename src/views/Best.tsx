@@ -4,7 +4,7 @@ import { paceSec } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
 import { useApp } from "../state/AppContext";
 import SeedBanner from "../components/SeedBanner";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function MineBody() {
   const { S, mutateS } = useApp();
@@ -200,18 +200,20 @@ function Board() {
 
 function RankBody() {
   const { A, BOARD, mutateA } = useApp();
+  // 저장소에는 바로 지우되, 화면에는 이 화면을 떠날 때까지(컴포넌트가 다시 마운트될 때까지) 남겨 둡니다.
+  const [flash] = useState(() => A.flash);
+  useEffect(() => {
+    if (A.flash) mutateA((a) => { const { flash: _f, ...rest } = a; return rest; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (!SB_ON) {
     return <div className="empty"><b>랭킹은 준비 중이에요</b>곧 열어요. 그때까지는 내 기록끼리만 비교해요.</div>;
-  }
-  const flash = A.flash;
-  if (flash) {
-    // 한 번 보여주고 지웁니다 (렌더 중 부작용이라 다음 틱으로 미룸)
-    queueMicrotask(() => mutateA((a) => { const { flash: _f, ...rest } = a; return rest; }));
   }
   return (
     <>
       {flash && <><div className="tip bad">{flash}</div><div style={{ height: 12 }} /></>}
       <CourseSel />
+      <div style={{ height: 12 }} />
       <CalcCard />
       {BOARD ? <Board /> : <div className="empty">불러오는 중이에요…</div>}
     </>

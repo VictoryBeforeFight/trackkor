@@ -63,7 +63,7 @@ function Shell() {
       </header>
       <main id="view"><CurrentView /></main>
       <p className="foot" id="foot">기록은 이 브라우저에 저장돼요<br />랭킹에 올린 기록만 서버에 보관돼요</p>
-      <Tabs current={hash} />
+      <Tabs current={VIEWS[hash] ? hash : "home"} />
       <div id="modal"><SheetHost /></div>
       {promote && <PromoteOverlay grade={promote.tier.grade} score={promote.tier.score} isFirst={promote.isFirst} />}
     </div>

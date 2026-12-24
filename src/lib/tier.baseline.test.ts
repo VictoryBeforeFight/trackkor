@@ -2,9 +2,14 @@
  * d512ec8(React 전환 전 커밋)의 티어 계산 로직을 그대로 추출해 실행하고,
  * 새 tier.ts가 같은 입력에 같은 출력(점수·등급·휴식중 여부·역대 최고 티어)을 내는지 비교합니다.
  * 손으로 고른 몇 개 예시가 아니라, 무작위로 생성한 수백 개 기록 묶음으로 비교합니다.
+ *
+ * 비교 대상 원본은 git show로 그때그때 꺼내지 않고 __fixtures__/tier-baseline-d512ec8.js로
+ * 저장소에 그대로 박아 둡니다 — 얕은 clone(그래프 전체를 안 가져오는 clone)에서는
+ * git show d512ec8:index.html이 실패하기 때문입니다.
  */
 import { describe, it, expect } from "vitest";
-import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { computeTier, bestEverTier, tierScoreOf, type Run, type Gender } from "./tier";
 
@@ -14,12 +19,10 @@ interface OldApi {
   bestEverTier: () => unknown;
 }
 
+const FIXTURE_PATH = fileURLToPath(new URL("./__fixtures__/tier-baseline-d512ec8.js", import.meta.url));
+
 function loadOldApi(S: { runs: Run[]; tierGender?: Gender | ""; tierBirthYear?: number }): OldApi {
-  const content = execSync("git show d512ec8:index.html", { encoding: "utf8" });
-  const lines = content.split("\n");
-  const pick = (a: number, b: number) => lines.slice(a - 1, b).join("\n");
-  // addD/iso/p2/parseD/todayISO, inRange, AGE_FACTOR...bestEverTier (hasTierProfile 포함)
-  const src = [pick(319, 323), pick(354, 354), pick(549, 644)].join("\n");
+  const src = readFileSync(FIXTURE_PATH, "utf8");
   const wrapped = `(function(S){\n${src}\nreturn {tierScoreOf, computeTier, bestEverTier};\n})`;
   const script = new vm.Script(wrapped, { filename: "baseline-d512ec8.js" });
   const factory = script.runInNewContext({}) as (s: unknown) => OldApi;

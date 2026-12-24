@@ -1,29 +1,52 @@
 /* TRACK 오프라인 캐시 (Vite 빌드 버전).
    index.html은 배포가 바뀌면 그 안의 해시 파일 경로(/assets/*.js, *.css)도 함께 바뀌는데,
-   예전처럼 index.html을 캐시 우선(stale-while-revalidate)으로 주면 — 새 배포가 올라와
-   옛 해시 파일이 서버에서 사라진 뒤에도 옛 index.html을 계속 보여주다가, 그 옛 index.html이
-   가리키는 옛 해시 번들을 요청해 404를 받아 하얀 화면이 뜰 수 있습니다.
-   그래서 index.html은 네트워크 우선으로 바꿨습니다 — 온라인이면 늘 최신 index.html을 받아서,
-   그 안의 해시 경로와 실제로 캐시/서버에 있는 파일이 항상 맞물리게 합니다.
+   index.html만 먼저 캐시해두고 그 안이 가리키는 /assets/ 파일은 나중에(처음 그 파일이
+   필요할 때) 받는 식으로 하면 — 설치 직후 바로 오프라인이 되거나, 첫 방문 뒤 오프라인이 되면
+   index.html은 있어도 그 안의 JS/CSS가 캐시에 없어 하얀 화면이 뜰 수 있습니다.
+   그래서 install 때 index.html을 받아 그 안의 /assets/ 파일을 모두 캐시에 넣은 "다음에만"
+   index.html 자체를 저장합니다 — index.html이 캐시에 있다는 건 그 번들도 같이 있다는 뜻이 되게.
+   매 요청(fetch)에서도 네트워크 우선이되, 응답이 올 때 그 index.html의 자산도 같이 받아 갱신하고,
+   이번에는 시간 제한(2.5초)을 둬서 신호가 약해도 오래 기다리지 않고 캐시로 넘어갑니다.
    /assets/의 해시 파일은 내용이 바뀌면 파일 이름도 같이 바뀌니(불변) 캐시 우선으로 영구 보관.
    m/ 메달 이미지, Pretendard 글꼴(cdn.jsdelivr.net)도 안 바뀌는 자원이라 캐시 우선.
    courses/privacy/terms 등 다른 정적 HTML은 네트워크 우선 + 오프라인일 때만 캐시로 대체.
    Supabase 등 그 외 외부 요청은 그대로 통과. */
-var SHELL_CACHE = "track-shell-v4";
+var SHELL_CACHE = "track-shell-v5";
 var ASSET_CACHE = "track-asset-v1"; /* Vite 해시 파일 — 내용이 바뀌면 파일명도 바뀌므로 버전을 올릴 일이 거의 없음 */
 var IMG_CACHE = "track-img-v1"; /* m/의 메달 이미지 파일을 바꿀 때는 파일 이름을 바꾸거나 이 버전을 올리세요 */
 var FONT_CACHE = "track-font-v1";
 var ALL_CACHES = [SHELL_CACHE, ASSET_CACHE, IMG_CACHE, FONT_CACHE];
-var SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 var STATIC = ["./manifest.json", "./icon-192.png", "./icon-512.png"];
+
+function assetUrls(html) {
+  var out = [], re = /(?:src|href)="(\/assets\/[^"]+)"/g, m;
+  while ((m = re.exec(html))) out.push(m[1]);
+  return out;
+}
+
+/* index.html은 그 안의 JS·CSS가 모두 캐시에 들어간 다음에만 저장 */
+function storeIndex(res) {
+  return res.text().then(function (html) {
+    return caches.open(ASSET_CACHE).then(function (c) {
+      return Promise.all(assetUrls(html).map(function (u) {
+        return c.match(u).then(function (hit) { return hit || c.add(u); });
+      }));
+    }).then(function () { return caches.open(SHELL_CACHE); }).then(function (c) {
+      return c.put("./index.html", new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+    });
+  });
+}
 
 self.addEventListener("install", function (e) {
   e.waitUntil(
-    caches.open(SHELL_CACHE).then(function (c) {
-      return c.addAll(SHELL);
-    })
+    Promise.all([
+      caches.open(SHELL_CACHE).then(function (c) { return c.addAll(STATIC); }),
+      fetch("./index.html", { cache: "reload" }).then(function (res) {
+        if (!res.ok) throw new Error("index " + res.status);
+        return storeIndex(res);
+      })
+    ]).then(function () { return self.skipWaiting(); })
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", function (e) {
@@ -66,6 +89,21 @@ function networkFirst(req, cacheName) {
   });
 }
 
+/* index.html 전용: 네트워크가 2.5초 안에 응답하면 그걸 쓰고, 늦으면 캐시로 먼저 보여준 뒤
+   네트워크 응답이 와도 캐시는 백그라운드로 갱신(index.html에 맞는 자산도 같이 받아둠). */
+function openIndex(e) {
+  var cached = caches.open(SHELL_CACHE).then(function (c) { return c.match("./index.html"); });
+  var net = fetch(e.request).then(function (res) {
+    if (!res.ok) throw new Error("index " + res.status);
+    return res;
+  });
+  e.waitUntil(net.then(function (res) { return storeIndex(res.clone()); }).catch(function () {}));
+  var timeout = new Promise(function (resolve) { setTimeout(resolve, 2500); });
+  return Promise.race([net.catch(function () {}), timeout]).then(function (res) {
+    return res || cached.then(function (hit) { return hit || net; });
+  });
+}
+
 self.addEventListener("fetch", function (e) {
   var req = e.request;
   if (req.method !== "GET") return;
@@ -88,9 +126,11 @@ self.addEventListener("fetch", function (e) {
     return;
   }
 
-  var isIndex = req.mode === "navigate" || /\/(index\.html)?$/.test(url.pathname);
+  // req.mode === "navigate" 조건은 두지 않습니다 — 두면 privacy.html 같은 다른 페이지도
+  // index.html로 저장되어 버립니다.
+  var isIndex = /\/(index\.html)?$/.test(url.pathname);
   if (isIndex) {
-    e.respondWith(networkFirst(req, SHELL_CACHE));
+    e.respondWith(openIndex(e));
     return;
   }
 
