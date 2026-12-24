@@ -11,13 +11,13 @@ import TierMedalCanvas from "../components/TierMedalCanvas";
 function NoProfileScreen() {
   const { S, openSheet } = useApp();
   const usable = S.runs.filter((r) => r.km >= 4.9).length;
-  const desc = usable ? `5km 기록 ${usable}개가 있어요. 티어 계산에만 써요.` : "나이와 성별을 넣으면 티어가 나와요. 계산에만 써요.";
   return (
     <>
       <div className="herobleed center plain">
         <HeroHead color="var(--fg)" />
         <img className="hero-outline" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" style={{ position: "static", width: 160, height: 160, margin: "0 auto" }} />
-        <p className="hero-note" style={{ margin: "0 auto" }}>{desc}</p>
+        <p className="hero-note" style={{ margin: "0 auto" }}>나이와 성별을 넣으면 티어가 나와요</p>
+        {usable > 0 && <p className="hero-sub2" style={{ margin: "4px auto 0" }}>5km 기록 {usable}개가 있어요</p>}
       </div>
       <button className="btn cardbtn" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>티어 정보 넣기</button>
       <div style={{ height: 20 }} />

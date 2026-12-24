@@ -31,7 +31,7 @@ export default function Me() {
             <b>주간 목표</b>
             <span>이번 주에 달릴 거리</span>
           </span>
-          <span style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
+          <span style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 6, flex: "none", whiteSpace: "nowrap" }}>
             <input
               type="number" min={1} max={300} step={1} defaultValue={S.goal || 25} className="numinput"
               onChange={(e) => {

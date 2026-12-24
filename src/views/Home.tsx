@@ -26,12 +26,12 @@ function TierHero() {
 
   if (!hasProfile) {
     const usable = S.runs.filter((r) => r.km >= 4.9).length;
-    const desc = usable ? `5km 기록 ${usable}개가 있어요. 티어 계산에만 써요.` : "나이와 성별을 넣으면 티어가 나와요. 계산에만 써요.";
     return (
       <div className="herobleed plain">
         <HeroHead color="var(--fg)" />
         <img className="hero-outline" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" />
-        <p className="hero-note">{desc}</p>
+        <p className="hero-note">나이와 성별을 넣으면 티어가 나와요</p>
+        {usable > 0 && <p className="hero-sub2">5km 기록 {usable}개가 있어요</p>}
         <button className="btn" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>티어 정보 넣기</button>
       </div>
     );
@@ -50,21 +50,22 @@ function TierHero() {
   const pct = t.grade.next ? Math.max(0, Math.min(1, (t.score - t.grade.min) / (t.grade.next[0] - t.grade.min))) : 1;
   const barTrack = art.on === "#FFFFFF" ? "rgba(255,255,255,.22)" : "rgba(20,22,26,.22)";
   return (
-    <button className="herobleed" type="button" style={{ background: `linear-gradient(160deg, ${art.a}, ${art.b})`, color: art.on, textAlign: "left" }}
-      onClick={() => { location.hash = "tier"; }}>
+    <div className="herobleed" style={{ background: `linear-gradient(160deg, ${art.a}, ${art.b})`, color: art.on }}>
       <HeroHead color={art.on} />
-      <img className="hero-medal-big" src={tierImg(t.grade.family, tierStep(t.grade.name), "s")} alt="" loading="lazy" />
-      <span className="hero-tiername">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: barTrack }}>쉬는 중</span>}</span>
-      {!t.resting && <div className="hero-pbar" style={{ background: barTrack }}><i style={{ width: Math.round(pct * 100) + "%", background: art.on }} /></div>}
-      {t.resting ? (
-        <span className="hero-foot" style={{ marginTop: 8 }}>마지막 기록이 {weeksSince(t.run.date)}주 전이에요. 5km 한 번이면 돌아와요.</span>
-      ) : (
-        <span className="hero-foot">
-          <span>예상 {t.score}점</span>
-          <span>{t.grade.next ? <>{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</> : "가장 높은 티어예요"}</span>
-        </span>
-      )}
-    </button>
+      <img className="hero-medal-big" src={tierImg(t.grade.family, tierStep(t.grade.name))} alt="" loading="lazy" />
+      <a className="hero-body" href="#tier">
+        <span className="hero-tiername">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: barTrack }}>쉬는 중</span>}</span>
+        {!t.resting && <div className="hero-pbar" style={{ background: barTrack }}><i style={{ width: Math.round(pct * 100) + "%", background: art.on }} /></div>}
+        {t.resting ? (
+          <span className="hero-foot" style={{ marginTop: 8 }}>마지막 기록이 {weeksSince(t.run.date)}주 전이에요. 5km 한 번이면 돌아와요.</span>
+        ) : (
+          <span className="hero-foot">
+            <span>예상 {t.score}점</span>
+            <span>{t.grade.next ? <>{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</> : "가장 높은 티어예요"}</span>
+          </span>
+        )}
+      </a>
+    </div>
   );
 }
 
@@ -121,6 +122,7 @@ export default function Home() {
       <TierHero />
 
       <div className="homesec">
+        <h2 className="week-h">이번 주</h2>
         <div className="weekrow">
           <span><b className="wk-num num">{km.toFixed(1)}</b><span className="wk-unit">km</span></span>
           <WeekGoalEditor goal={goal} onSave={(v) => mutateS((s) => { s.goal = v; s.goalSet = true; })} />

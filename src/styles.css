@@ -72,10 +72,12 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .banner button{color:var(--brand);font-weight:700;font-size:13px;white-space:nowrap}
 
 /* 이번 주 거리 — 큰 숫자(왼쪽) + 목표(오른쪽, 눌러서 수정) + 요일 바 (F2: 원형 그래프 대신) */
+.week-h{font-size:18px;font-weight:800;margin-bottom:10px}
 .weekrow{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px}
 .weekrow .wk-num{font-size:58px;font-weight:900;letter-spacing:-.06em}
 .weekrow .wk-unit{font-size:19px;color:var(--muted);margin-left:4px}
-.weekrow .wk-goal{font-size:15px;font-weight:700;color:var(--muted)}
+.weekrow .wk-goal{display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+  padding:0 4px;margin:-12px -4px 0 0;font-size:15px;font-weight:700;color:var(--muted)}
 .bars{width:100%;display:flex;gap:7px;height:104px;align-items:flex-end;min-width:0}
 .bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
 .bar i{width:100%;min-height:4px;background:var(--surface-2);border-radius:5px;transition:height .4s ease}
@@ -89,7 +91,8 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .homesec{margin-bottom:26px}
 .homesec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .homesec-h h2{font-size:18px;font-weight:800}
-.homesec-h a{font-size:13px;color:var(--muted);text-decoration:none}
+.homesec-h a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+  padding:0 4px;margin:-12px -4px;font-size:13px;color:var(--muted);text-decoration:none}
 
 /* 최근 기록 — 카드 대신 선으로 나눈 목록 */
 .runs.divider{gap:0;border-top:1px solid var(--line)}
@@ -128,25 +131,28 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
    영역까지 번지도록 .app의 가로 패딩과 안전영역을 음수 마진으로 상쇄합니다. 배경/글자색은
    art.a/art.b/art.on을 인라인 스타일로 받아요(티어마다 밝기가 달라서 다크/라이트와 무관하게 또렷). */
 .herobleed{
-  position:relative;overflow:hidden;display:flex;flex-direction:column;width:100%;
+  position:relative;overflow:hidden;display:flex;flex-direction:column;
   min-height:270px;
   margin:calc(-1 * env(safe-area-inset-top,0px)) calc(-1 * max(18px,env(safe-area-inset-right,0px))) 22px calc(-1 * max(18px,env(safe-area-inset-left,0px)));
   padding:calc(env(safe-area-inset-top,0px) + 14px) 18px 22px;
+  width:calc(100% + max(18px,env(safe-area-inset-left,0px)) + max(18px,env(safe-area-inset-right,0px)));
 }
 .herobleed.plain{background:var(--surface);color:var(--fg)}
 .herohead{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;flex:none}
-.herohead-who{display:flex;align-items:center;justify-content:center;width:36px;height:36px;color:inherit}
+.herohead-who{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-right:-4px;color:inherit}
 .herohead-who svg{width:19px;height:19px}
 
 /* 홈 히어로 — 메달이 오른쪽 위로 걸쳐 잘리고, 이름/진행바/점수가 왼쪽에 쌓임 */
-.hero-medal-big{position:absolute;right:-48px;top:-50px;width:248px;height:248px;object-fit:contain;
+.hero-medal-big{position:absolute;right:-48px;top:calc(env(safe-area-inset-top,0px) + 10px);width:248px;height:248px;object-fit:contain;
   filter:drop-shadow(0 18px 14px rgba(0,0,0,.28))}
+.hero-body{display:flex;flex-direction:column;flex:1;color:inherit;text-decoration:none}
 .hero-tiername{display:block;font-size:46px;font-weight:900;letter-spacing:-.055em;margin-top:128px}
 .hero-pbar{height:8px;border-radius:99px;margin:12px 0 8px;overflow:hidden}
 .hero-pbar i{display:block;height:100%;border-radius:99px}
 .hero-foot{display:flex;justify-content:space-between;font-size:14px;font-weight:700}
 .herobleed.plain .hero-outline{position:absolute;right:-20px;top:10px;width:180px;height:180px;object-fit:contain;opacity:.5}
-.herobleed.plain .hero-note{font-size:15px;font-weight:700;max-width:70%;margin-top:auto}
+.herobleed.plain .hero-note{font-size:16px;font-weight:900;max-width:70%}
+.herobleed.plain .hero-sub2{font-size:13px;font-weight:500;opacity:.8;max-width:70%;margin-top:4px}
 .herobleed.plain .btn{margin-top:14px;width:auto;display:inline-block;padding:11px 20px}
 
 /* 티어 히어로 — 가운데 정렬(메달·이름·점수) */
@@ -157,7 +163,7 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .herobleed.center.plain{padding-top:calc(env(safe-area-inset-top,0px) + 54px)}
 .btn.cardbtn{height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;padding:0}
 
-.hero-badge{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:1px}
+.hero-badge{display:inline-block;font-size:13px;font-weight:700;letter-spacing:0;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:1px}
 
 /* 티어 상세 — 회전 메달 */
 .tier-medal-wrap{display:flex;justify-content:center;margin:-4px 0 6px}
