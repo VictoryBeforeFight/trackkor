@@ -79,11 +79,34 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .weekrow .wk-goal{display:inline-flex;align-items:center;justify-content:center;min-height:44px;
   padding:0 4px;margin:-12px -4px 0 0;font-size:15px;font-weight:700;color:var(--muted)}
 .bars{width:100%;display:flex;gap:7px;height:104px;align-items:flex-end;min-width:0}
+.bars.tight{gap:3px}
 .bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
 .bar i{width:100%;min-height:4px;background:var(--surface-2);border-radius:5px;transition:height .4s ease}
 .bar.on i{background:var(--fg)}
 .bar.today span{color:var(--fg);font-weight:800}
 .bar span{font-size:13px;color:var(--faint)}
+
+/* 기록 탭 — 기간 선택(주/월/년/전체) */
+.pseg{display:flex;background:var(--surface);border-radius:13px;padding:3px;gap:2px;margin-bottom:18px}
+.pseg button{flex:1;height:44px;border-radius:10px;font-size:14px;font-weight:700;color:var(--muted)}
+.pseg button[aria-pressed="true"]{background:var(--act-bg);color:var(--act-fg)}
+
+/* 기록 탭 — 3열 요약(횟수/평균 페이스/총 시간) */
+.sumrow{display:flex;gap:8px;margin:14px 0 26px}
+.sumrow>div{flex:1;text-align:center}
+.sumrow b{display:block;font-family:var(--num);font-size:21px;font-weight:800}
+.sumrow span{font-size:13px;color:var(--muted)}
+
+/* 기록 탭 — 내 최고 기록(5km/10km/하프) 3열 */
+.best3{display:flex;gap:8px}
+.best3>div{flex:1;background:var(--surface);border-radius:12px;padding:12px 10px;text-align:center;min-width:0}
+.best3 .lbl{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px}
+.best3 .val{display:block;font-family:var(--num);font-size:18px;font-weight:800}
+.best3 .val.faint{color:var(--faint);font-weight:700}
+.best3 .tag{display:block;font-size:11px;color:var(--muted);margin-top:3px}
+
+/* 더 보기 */
+.more{display:block;width:100%;text-align:center;padding:12px 0;min-height:44px;font-size:13px;font-weight:700;color:var(--muted)}
 
 .numinput{width:64px;height:40px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:4px 8px;text-align:right;font-family:var(--num);font-size:15px}
 
@@ -143,15 +166,15 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .herohead-who svg{width:19px;height:19px}
 
 /* 홈 히어로 — 메달이 오른쪽 위로 걸쳐 잘리고, 이름/진행바/점수가 왼쪽에 쌓임 */
-.hero-medal-big{position:absolute;right:-48px;top:calc(env(safe-area-inset-top,0px) + 10px);width:248px;height:248px;object-fit:contain;
+.hero-medal-big{position:absolute;right:-48px;top:calc(env(safe-area-inset-top,0px) + 34px);width:248px;height:248px;object-fit:contain;
   filter:drop-shadow(0 18px 14px rgba(0,0,0,.28))}
 .hero-body{display:flex;flex-direction:column;flex:1;color:inherit;text-decoration:none}
 .hero-tiername{display:block;font-size:46px;font-weight:900;letter-spacing:-.055em;margin-top:128px}
 .hero-pbar{height:8px;border-radius:99px;margin:12px 0 8px;overflow:hidden}
 .hero-pbar i{display:block;height:100%;border-radius:99px}
 .hero-foot{display:flex;justify-content:space-between;font-size:14px;font-weight:700}
-.herobleed.plain .hero-outline{position:absolute;right:-20px;top:10px;width:180px;height:180px;object-fit:contain;opacity:.5}
-.herobleed.plain .hero-note{font-size:16px;font-weight:900;max-width:70%}
+.herobleed.plain .hero-outline{position:absolute;right:-20px;top:8px;width:150px;height:150px;object-fit:contain;opacity:.5}
+.herobleed.plain .hero-note{font-size:16px;font-weight:900;max-width:70%;margin-top:auto}
 .herobleed.plain .hero-sub2{font-size:13px;font-weight:500;opacity:.8;max-width:70%;margin-top:4px}
 .herobleed.plain .btn{margin-top:14px;width:auto;display:inline-block;padding:11px 20px}
 

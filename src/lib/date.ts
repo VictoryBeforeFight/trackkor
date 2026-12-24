@@ -36,6 +36,26 @@ export function inRange(dateStr: string, from: Date, to: Date): boolean {
 }
 export const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 
+export function monthStart(dt: Date): Date {
+  return new Date(dt.getFullYear(), dt.getMonth(), 1);
+}
+export function monthEnd(dt: Date): Date {
+  return new Date(dt.getFullYear(), dt.getMonth() + 1, 0);
+}
+export function yearStart(dt: Date): Date {
+  return new Date(dt.getFullYear(), 0, 1);
+}
+export function yearEnd(dt: Date): Date {
+  return new Date(dt.getFullYear(), 11, 31);
+}
+/** dt가 속한 달을 0부터 세는 "달 인덱스"(연*12+월) — 두 달 사이 개월 수 계산용. */
+export function monthIndex(dt: Date): number {
+  return dt.getFullYear() * 12 + dt.getMonth();
+}
+export function monthsBetween(from: Date, to: Date): number {
+  return monthIndex(to) - monthIndex(from);
+}
+
 /** 그 날짜로부터 지금까지 지난 주 수(내림) — "마지막 기록이 N주 전이에요" 같은 문구용. */
 export function weeksSince(dateStr: string, from: Date = new Date()): number {
   const days = Math.floor((from.getTime() - parseD(dateStr).getTime()) / 86400000);

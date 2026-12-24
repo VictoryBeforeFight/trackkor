@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addD, iso, isValidISODate, p2, parseD, todayISO, weekStart, weeksSince, inRange, DOW } from "./date";
+import { addD, iso, isValidISODate, p2, parseD, todayISO, weekStart, weeksSince, inRange, DOW, monthStart, monthEnd, yearStart, yearEnd, monthsBetween } from "./date";
 
 describe("date.ts", () => {
   it("p2는 10 미만만 0을 붙인다", () => {
@@ -50,5 +50,20 @@ describe("date.ts", () => {
     expect(weeksSince("2026-02-15", from)).toBe(2); // 14일 전 = 정확히 2주
     expect(weeksSince("2026-02-20", from)).toBe(1); // 9일 전 = 1주 남짓
     expect(weeksSince("2026-03-01", from)).toBe(0);
+  });
+  it("monthStart/monthEnd는 그 달의 1일과 마지막 날", () => {
+    const d = parseD("2026-02-14");
+    expect(iso(monthStart(d))).toBe("2026-02-01");
+    expect(iso(monthEnd(d))).toBe("2026-02-28"); // 2026은 평년
+  });
+  it("yearStart/yearEnd는 그 해의 1/1과 12/31", () => {
+    const d = parseD("2026-07-04");
+    expect(iso(yearStart(d))).toBe("2026-01-01");
+    expect(iso(yearEnd(d))).toBe("2026-12-31");
+  });
+  it("monthsBetween은 두 날짜 사이 개월 수(해를 넘겨도)", () => {
+    expect(monthsBetween(parseD("2026-01-15"), parseD("2026-04-01"))).toBe(3);
+    expect(monthsBetween(parseD("2025-11-01"), parseD("2026-02-01"))).toBe(3);
+    expect(monthsBetween(parseD("2026-05-01"), parseD("2026-05-20"))).toBe(0);
   });
 });
