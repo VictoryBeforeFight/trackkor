@@ -1,6 +1,5 @@
 import { todayISO } from "../lib/date";
 import { useApp } from "../state/AppContext";
-import { UserIcon } from "../components/Icons";
 
 export default function Me() {
   const { A, S, mutateS, openSheet } = useApp();
@@ -19,7 +18,6 @@ export default function Me() {
       <p className="sub">대회 일정, 목표, 로그인, 기록 보관을 여기서 관리해요</p>
       <div className="list">
         <a className="r" href="#race">
-          <span className="avatar"><UserIcon /></span>
           <span>
             <b>대회 일정</b>
             <span>{races.length ? races[0].name + (races.length > 1 ? ` 외 ${races.length - 1}개` : "") : "등록한 대회가 없어요"}</span>

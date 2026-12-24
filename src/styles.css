@@ -56,8 +56,8 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .card h3{margin:0 0 12px;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.03em}
 
 /* 목록 행 (내 정보 등) */
-.list{background:var(--surface);border-radius:18px;overflow:hidden;margin-bottom:12px}
-.list .r{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 16px;
+.list{border-top:1px solid var(--line);margin-bottom:12px}
+.list .r{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 2px;
   width:100%;text-align:left;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
 .list .r:last-child{border-bottom:none}
 .list .r > span:not(.avatar):not(.tc-chev){display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
@@ -314,6 +314,13 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .race .i{min-width:0}
 .race .i b{display:block;font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .race .i span{font-size:13px;color:var(--muted)}
+
+/* 대회 탭 — 카드 없이 구분선으로 나눈 목록 */
+.racelist{border-top:1px solid var(--line);margin-bottom:12px}
+.racelist .rr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.racelist .rr .i{min-width:0}
+.racelist .rr .i b{display:block;font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.racelist .rr .i span{font-size:13px;color:var(--muted)}
 .dday{flex:none;font-family:var(--num);font-weight:700;font-size:13px;background:var(--act-bg);color:var(--act-fg);padding:4px 11px;border-radius:99px}
 .dday.past{background:var(--surface-2);color:var(--muted)}
 /* 홈의 다음 대회 카드 — 배지 없이 큰 숫자로 */
