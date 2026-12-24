@@ -83,7 +83,7 @@ export default function Tier() {
 
   let body;
   if (t.resting) {
-    body = <p>마지막 기록이 {weeksSince(t.run.date)}주 전이에요. 5km 한 번이면 티어가 돌아와요.</p>;
+    body = <p>마지막 기록이 {weeksSince(t.lastDate)}주 전이에요. 5km 한 번이면 티어가 돌아와요.</p>;
   } else if (t.grade.next) {
     const targetSec = Math.floor((1000 * t.baseline) / t.grade.next[0]);
     body = <p>{t.evt}km를 {fmtTime(targetSec)}에 뛰면 {t.grade.next[1]}예요.<br /><span style={{ color: "var(--muted)" }}>1km당 {fmtPace(targetSec / t.evt)}</span></p>;
@@ -107,7 +107,7 @@ export default function Tier() {
       <div className="tip flat">{d.getMonth() + 1}.{d.getDate()} {r.course || "러닝"} · {r.km.toFixed(2)}km · {fmtTime(r.sec)}</div>
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>최근 6개월 점수</p>
-      <TierGraph runs={S.runs} tierGender={S.tierGender} tierBirthYear={S.tierBirthYear} lineColor={art.ui} />
+      <TierGraph runs={S.runs} tierGender={S.tierGender} tierBirthYear={S.tierBirthYear} lineColor={art.ui} grade={t.grade} />
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
       <div className="medalshelf">

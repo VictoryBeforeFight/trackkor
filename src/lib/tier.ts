@@ -124,6 +124,7 @@ export interface ComputedTier {
   evt: 5 | 10;
   baseline: number;
   resting: boolean;
+  lastDate: string; // 점수로 치는 기록 중 가장 최근 날짜 — run.date(이 티어를 만든 기록)와는 다를 수 있음
 }
 export function computeTier(runs: Run[], tierGender?: Gender | "", tierBirthYear?: number): ComputedTier | null {
   if (!hasTierProfile(tierGender, tierBirthYear)) return null;
@@ -143,7 +144,10 @@ export function computeTier(runs: Run[], tierGender?: Gender | "", tierBirthYear
   }
   win.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.run.date < b.run.date ? 1 : -1));
   const best = win[0];
-  return { score: best.score, grade: gradeInfo(best.score), run: best.run, evt: best.evt, baseline: best.baseline, resting };
+  return {
+    score: best.score, grade: gradeInfo(best.score), run: best.run, evt: best.evt, baseline: best.baseline,
+    resting, lastDate: scored[0].run.date,
+  };
 }
 /* 지금까지 한 번이라도 찍어본 가장 높은 티어 — 56일 기간 제한 없이 전체 기록에서 계산.
    메달장은 이 값을 기준으로 채우고, 56일 창 밖으로 밀려나 현재 티어가 내려가도 줄어들지 않습니다. */
@@ -180,19 +184,27 @@ export function bestEverTier(runs: Run[], tierGender?: Gender | "", tierBirthYea
 export interface TierGraphDot {
   date: string;
   score: number;
+  run: Run; // 캡션(날짜·거리·시간·점수) 표시용
+}
+export interface TierGraphLinePoint {
+  date: string;
+  score: number;
 }
 export interface TierGraphData {
-  dots: TierGraphDot[]; // 점 — 그 기록 자체의 점수
-  line: TierGraphDot[]; // 선 — 그 날짜 기준 최근 56일 최고 점수
+  dots: TierGraphDot[]; // 점 — 각 기록 자체의 점수
+  // 선 — 그날 기준 최근 56일 최고 점수를 계단식(값이 바뀐 날 수직으로 꺾임)으로 이은 구간들.
+  // 56일 안에 기록이 없는 구간(쉬는 중)에서는 구간이 끊깁니다.
+  segments: TierGraphLinePoint[][];
   since: string; // x축 시작(오늘로부터 6개월 전)
   today: string; // x축 끝
-  start: number;
-  current: number;
+  start: number | null;
+  current: number | null; // null이면 오늘 기준 쉬는 중(최근 56일 안에 기록 없음)
   best: number;
 }
 const GRAPH_DAYS = 182; // 6개월
 const GRAPH_WINDOW = 55; // 56일(당일 포함) 최고 점수
-/* 6개월 그래프용 데이터. 기록(점수가 있는 기록)이 2개 미만이면 null — 그래프 대신 안내 문구를 보여주세요. */
+/* 6개월 그래프용 데이터. 기록(점수가 있는 기록)이 2개 미만이면 null — 그래프 대신 안내 문구를 보여주세요.
+   current는 오늘 기준 최근 56일 최고 점수로, 쉬는 중이 아니라면 computeTier().score와 항상 같습니다. */
 export function tierGraphData(
   runs: Run[], tierGender?: Gender | "", tierBirthYear?: number, todayStr = todayISO()
 ): TierGraphData | null {
@@ -203,25 +215,61 @@ export function tierGraphData(
   if (scored.length < 2) return null;
   const today = parseD(todayStr);
   const since = addD(today, -GRAPH_DAYS);
+  const sinceISO = iso(since);
   const dots = scored
     .filter((x) => inRange(x.run.date, since, today))
-    .map((x) => ({ date: x.run.date, score: x.score }))
+    .map((x) => ({ date: x.run.date, score: x.score, run: x.run }))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   if (dots.length < 2) return null;
-  const dates = Array.from(new Set(dots.map((d) => d.date)));
-  const line = dates.map((date) => {
-    const from = addD(parseD(date), -GRAPH_WINDOW);
-    const to = parseD(date);
-    const best = scored.filter((x) => inRange(x.run.date, from, to)).reduce((m, x) => Math.max(m, x.score), 0);
-    return { date, score: best };
-  });
+
+  function rollingBest(dateStr: string): number | null {
+    const d = parseD(dateStr);
+    const from = addD(d, -GRAPH_WINDOW);
+    let best: number | null = null;
+    for (const x of scored) {
+      if (inRange(x.run.date, from, d) && (best === null || x.score > best)) best = x.score;
+    }
+    return best;
+  }
+
+  // 값이 바뀔 수 있는 날: 기록이 생긴 날, 그 기록이 56일 창을 벗어나는 날(기록일+56), 그리고 오늘
+  const eventSet = new Set<string>([sinceISO, todayStr]);
+  for (const x of scored) {
+    if (x.run.date >= sinceISO && x.run.date <= todayStr) eventSet.add(x.run.date);
+    const exitDate = iso(addD(parseD(x.run.date), GRAPH_WINDOW + 1));
+    if (exitDate >= sinceISO && exitDate <= todayStr) eventSet.add(exitDate);
+  }
+  const eventDates = Array.from(eventSet).sort();
+
+  const segments: TierGraphLinePoint[][] = [];
+  let cur: TierGraphLinePoint[] = [];
+  let lastScore: number | null = null;
+  for (const date of eventDates) {
+    const score = rollingBest(date);
+    if (score === null) {
+      if (cur.length) segments.push(cur);
+      cur = [];
+      lastScore = null;
+      continue;
+    }
+    // 값이 바뀐 날만 corner로 남겨 계단 모양을 만듦. 오늘은 선이 끝까지 닿도록 값이 그대로여도 넣음.
+    if (cur.length === 0 || score !== lastScore || date === todayStr) {
+      cur.push({ date, score });
+      lastScore = score;
+    }
+  }
+  if (cur.length) segments.push(cur);
+
+  const current = rollingBest(todayStr);
+  const start = segments.length ? segments[0][0].score : null;
+
   return {
     dots,
-    line,
-    since: iso(since),
+    segments,
+    since: sinceISO,
     today: todayStr,
-    start: line[0].score,
-    current: line[line.length - 1].score,
+    start,
+    current,
     best: dots.reduce((m, d) => Math.max(m, d.score), 0),
   };
 }

@@ -57,7 +57,7 @@ function TierHero() {
         <span className="hero-tiername">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: barTrack }}>쉬는 중</span>}</span>
         {!t.resting && <div className="hero-pbar" style={{ background: barTrack }}><i style={{ width: Math.round(pct * 100) + "%", background: art.on }} /></div>}
         {t.resting ? (
-          <span className="hero-foot" style={{ marginTop: 8 }}>마지막 기록이 {weeksSince(t.run.date)}주 전이에요. 5km 한 번이면 돌아와요.</span>
+          <span className="hero-foot" style={{ marginTop: 8 }}>마지막 기록이 {weeksSince(t.lastDate)}주 전이에요. 5km 한 번이면 돌아와요.</span>
         ) : (
           <span className="hero-foot">
             <span>예상 {t.score}점</span>
