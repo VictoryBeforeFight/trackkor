@@ -96,7 +96,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setS((prev) => {
       const next: AppStorage = JSON.parse(JSON.stringify(prev));
       fn(next);
-      if (!saveStorage(next)) setSaveFailed(true);
+      setSaveFailed(!saveStorage(next));
       return next;
     });
   }, []);
@@ -199,7 +199,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         let next = cur;
         if (!cur.tierResultSeen) {
           next = { ...cur, tierResultSeen: true };
-          if (!saveStorage(next)) setSaveFailed(true);
+          setSaveFailed(!saveStorage(next));
           trackTier("result");
         } else if (improved) {
           trackTier("up");

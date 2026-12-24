@@ -16,6 +16,12 @@ export function parseD(s: string): Date {
 export function todayISO(): string {
   return iso(new Date());
 }
+/** "YYYY-MM-DD" 형식이고, 실제로 있는 날짜인지(13월·32일 같은 건 거름) 확인합니다. */
+export function isValidISODate(s: string): boolean {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = parseD(s);
+  return !isNaN(d.getTime()) && iso(d) === s;
+}
 export function weekStart(dt: Date): Date {
   // Monday
   const x = new Date(dt);

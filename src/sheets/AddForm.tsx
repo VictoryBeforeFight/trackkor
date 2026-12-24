@@ -3,7 +3,8 @@ import { todayISO } from "../lib/date";
 import { uid, useApp } from "../state/AppContext";
 import { computeTier, type Run } from "../lib/tier";
 import Sheet from "../components/Sheet";
-import { CaptureCancelled, CaptureStalled, startCapture, type CaptureHandle } from "../lib/ocr/capture";
+import { CaptureCancelled, CaptureToolUnavailable, startCapture, type CaptureHandle } from "../lib/ocr/capture";
+import { decideCaptureStart, FIELD_LABEL, shouldLockOnEdit, type FieldKey } from "../lib/ocr/fields";
 
 export default function AddForm({ run }: { run?: Run }) {
   const { S, COURSES, mutateS, closeSheet, maybeShowTierUp } = useApp();
@@ -23,22 +24,35 @@ export default function AddForm({ run }: { run?: Run }) {
   const fNote = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const captureHandle = useRef<CaptureHandle | null>(null);
-  // 사용자가 직접 입력/수정한 칸(date/dist/hr)은 locked — 캡처가 두 번 다시 안 건드립니다.
-  // capturedRef는 "지금 값이 캡처가 채운 값이고 아직 사용자가 안 건드렸음"을 추적 —
-  // 다음 캡처를 시작할 때 이 칸들만 원래 값으로 되돌립니다.
-  const lockedRef = useRef<Set<string>>(new Set());
-  const capturedRef = useRef<Set<string>>(new Set());
+  // everCapturedRef: 캡처가 한 번이라도 채운 적 있는 칸(date/dist/hr) — 그 뒤로 사용자가
+  // 값을 고쳐도 계속 "캡처 소유"로 남아서, 다음 사진을 읽을 때 다시 새로 채워집니다.
+  // lockedRef: 캡처가 그 칸을 건드리기 전에 사용자가 먼저 직접 쓴 칸 — 이 칸만 캡처가
+  // 앞으로도 절대 건드리지 않습니다.
+  const everCapturedRef = useRef<Set<FieldKey>>(new Set());
+  const lockedRef = useRef<Set<FieldKey>>(new Set());
   const [err, setErr] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
   const [captureProgress, setCaptureProgress] = useState(0);
   const [captureWarn, setCaptureWarn] = useState<string | null>(null);
   const [captureTip, setCaptureTip] = useState<string | null>(null);
+  const [capturePreserved, setCapturePreserved] = useState<string | null>(null);
   const [capturedKeys, setCapturedKeys] = useState<Set<string>>(new Set());
   const [missingKeys, setMissingKeys] = useState<Set<string>>(new Set());
 
-  function markLocked(key: string) {
-    lockedRef.current.add(key);
-    capturedRef.current.delete(key);
+  function dropKey(set: Set<string>, key: string): Set<string> {
+    if (!set.has(key)) return set;
+    const n = new Set(set);
+    n.delete(key);
+    return n;
+  }
+
+  // 캡처가 아직 안 건드린 칸을 사용자가 지금 고치면(그때만) 앞으로 캡처가 다시 안 건드리게
+  // 잠급니다. 이미 캡처가 채운 적 있는 칸을 고치는 건 잠그지 않습니다 — 다음 사진에서 다시
+  // 채워질 칸이라서요. 어느 쪽이든, 지금 직접 고쳤으니 캡처 관련 안내(노란 테두리/확인 문구)는 지웁니다.
+  function onFieldEdited(key: FieldKey) {
+    if (shouldLockOnEdit(key, everCapturedRef.current)) lockedRef.current.add(key);
+    setCapturedKeys((s) => dropKey(s, key));
+    setMissingKeys((s) => dropKey(s, key));
   }
 
   // 시트를 닫거나(새 캡처를 시작하거나) 컴포넌트가 사라지면, 늦게 끝나는 캡처 결과가
@@ -51,19 +65,26 @@ export default function AddForm({ run }: { run?: Run }) {
     if (!file) return;
     captureHandle.current?.cancel();
 
-    // 앞 캡처가 채웠지만 사용자가 아직 안 건드린 값은, 새 캡처를 시작하는 지금
-    // 원래 값으로 되돌립니다. 이번 캡처가 못 읽으면 앞 캡처 값이 섞여 남지 않도록.
-    if (capturedRef.current.has("date")) fDate.current!.value = todayISO();
-    if (capturedRef.current.has("dist")) {
+    // 캡처 소유 칸(everCapturedRef)은, 사용자가 고쳤어도 새 캡처를 시작하는 지금 원래
+    // 값으로 되돌립니다. 이번 캡처가 못 읽으면 앞 사진 값이 섞여 남지 않도록. 캡처가
+    // 아직 한 번도 안 건드린 채 사용자가 먼저 직접 쓴 칸(lockedRef)만 그대로 둡니다.
+    const { resetKeys, preservedKeys } = decideCaptureStart(lockedRef.current);
+    if (resetKeys.includes("date")) fDate.current!.value = todayISO();
+    if (resetKeys.includes("dist")) {
       fKm.current!.value = "";
       fH.current!.value = "0"; fM.current!.value = "0"; fS.current!.value = "0";
     }
-    if (capturedRef.current.has("hr")) fHr.current!.value = "";
-    capturedRef.current.clear();
+    if (resetKeys.includes("hr")) fHr.current!.value = "";
     setCapturedKeys(new Set());
     setMissingKeys(new Set());
+    setCapturePreserved(
+      preservedKeys.length ? `직접 쓴 ${preservedKeys.map((k) => FIELD_LABEL[k]).join(", ")}는 그대로 뒀어요.` : null,
+    );
 
-    const handle = startCapture(file, (p) => setCaptureProgress(p));
+    // 자동 테스트 전용 — 30초를 그대로 기다리지 않고 멈춤 감지를 짧게 바꿔서 확인합니다.
+    // 실제 사용자 환경에는 이 값이 없어서 항상 기본 30초를 씁니다.
+    const testStallMs = (window as any).__CAPTURE_STALL_MS__ as number | undefined;
+    const handle = startCapture(file, (p) => setCaptureProgress(p), testStallMs);
     captureHandle.current = handle;
     setCapturing(true);
     setCaptureProgress(0);
@@ -75,11 +96,13 @@ export default function AddForm({ run }: { run?: Run }) {
 
       const missing: string[] = [];
       const missingKeysNow = new Set<string>();
+      const capturedKeysNow = new Set<string>();
 
       if (!lockedRef.current.has("date")) {
         if (result.date) {
           fDate.current!.value = result.date;
-          capturedRef.current.add("date");
+          everCapturedRef.current.add("date");
+          capturedKeysNow.add("date");
         } else {
           fDate.current!.value = "";
           missing.push("날짜");
@@ -94,7 +117,8 @@ export default function AddForm({ run }: { run?: Run }) {
           fH.current!.value = String(Math.floor(sec / 3600));
           fM.current!.value = String(Math.floor((sec % 3600) / 60));
           fS.current!.value = String(sec % 60);
-          capturedRef.current.add("dist");
+          everCapturedRef.current.add("dist");
+          capturedKeysNow.add("dist");
         } else {
           missing.push("거리·시간");
           missingKeysNow.add("dist");
@@ -103,10 +127,11 @@ export default function AddForm({ run }: { run?: Run }) {
 
       if (!lockedRef.current.has("hr") && result.heartRate) {
         fHr.current!.value = String(result.heartRate);
-        capturedRef.current.add("hr");
+        everCapturedRef.current.add("hr");
+        capturedKeysNow.add("hr");
       }
 
-      setCapturedKeys(new Set(capturedRef.current));
+      setCapturedKeys(capturedKeysNow);
       setMissingKeys(missingKeysNow);
       setCaptureWarn(missing.length ? `${missing.join(", ")} 칸을 못 읽었어요. 다시 확인해서 입력해 주세요.` : null);
       setCaptureTip(
@@ -116,7 +141,7 @@ export default function AddForm({ run }: { run?: Run }) {
       );
     } catch (e) {
       if (e instanceof CaptureCancelled) return;
-      if (e instanceof CaptureStalled) {
+      if (e instanceof CaptureToolUnavailable) {
         setCaptureWarn("읽기 도구를 받지 못했어요. 인터넷 연결을 확인하거나 직접 입력해 주세요.");
       } else {
         setCaptureWarn("사진을 읽는 중 문제가 생겼어요. 숫자·날짜가 잘 보이는 사진으로 다시 시도해 주세요.");
@@ -205,13 +230,14 @@ export default function AddForm({ run }: { run?: Run }) {
               </p>
             )}
             <p className="meta">운동 앱 결과 화면 사진에서 날짜·거리·시간·평균 심박을 읽어서 채워요. 사진은 이 기기 안에서만 분석하고 어디로도 보내지 않아요. 처음 쓸 때는 읽기 도구(약 6MB)를 한 번 받아요. 예상 값이니 저장 전에 한 번 확인해 주세요.</p>
+            {capturePreserved && <p className="meta">{capturePreserved}</p>}
             {captureWarn && <p className="err">{captureWarn}</p>}
             {captureTip && <p className="meta">{captureTip}</p>}
           </div>
         )}
         <div className={missingKeys.has("date") ? "field cap-missing" : "field"}>
           <label htmlFor="fDate">날짜</label>
-          <input ref={fDate} id="fDate" type="date" defaultValue={r.date || todayISO()} onInput={() => markLocked("date")} />
+          <input ref={fDate} id="fDate" type="date" defaultValue={r.date || todayISO()} onInput={() => onFieldEdited("date")} />
           {capturedKeys.has("date") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
         </div>
         <div className="field">
@@ -225,20 +251,20 @@ export default function AddForm({ run }: { run?: Run }) {
         </div>
         <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
           <label htmlFor="fKm">거리 (km)</label>
-          <input ref={fKm} id="fKm" type="number" step="0.01" min="0.1" max="300" inputMode="decimal" defaultValue={r.km || ""} required onInput={() => markLocked("dist")} />
+          <input ref={fKm} id="fKm" type="number" step="0.01" min="0.1" max="300" inputMode="decimal" defaultValue={r.km || ""} required onInput={() => onFieldEdited("dist")} />
         </div>
         <div className={missingKeys.has("dist") ? "field cap-missing" : "field"}>
           <label htmlFor="fH">시간</label>
           <div className="trio">
-            <input ref={fH} id="fH" type="number" min="0" max="23" inputMode="numeric" defaultValue={h0} aria-label="시" onInput={() => markLocked("dist")} /><em>시</em>
-            <input ref={fM} id="fM" type="number" min="0" max="59" inputMode="numeric" defaultValue={m0} aria-label="분" onInput={() => markLocked("dist")} /><em>분</em>
-            <input ref={fS} id="fS" type="number" min="0" max="59" inputMode="numeric" defaultValue={s0} aria-label="초" onInput={() => markLocked("dist")} /><em>초</em>
+            <input ref={fH} id="fH" type="number" min="0" max="23" inputMode="numeric" defaultValue={h0} aria-label="시" onInput={() => onFieldEdited("dist")} /><em>시</em>
+            <input ref={fM} id="fM" type="number" min="0" max="59" inputMode="numeric" defaultValue={m0} aria-label="분" onInput={() => onFieldEdited("dist")} /><em>분</em>
+            <input ref={fS} id="fS" type="number" min="0" max="59" inputMode="numeric" defaultValue={s0} aria-label="초" onInput={() => onFieldEdited("dist")} /><em>초</em>
           </div>
           {capturedKeys.has("dist") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
         </div>
         <div className="field">
           <label htmlFor="fHr">평균 심박 (선택)</label>
-          <input ref={fHr} id="fHr" type="number" min="60" max="230" inputMode="numeric" defaultValue={r.hr || ""} onInput={() => markLocked("hr")} />
+          <input ref={fHr} id="fHr" type="number" min="60" max="230" inputMode="numeric" defaultValue={r.hr || ""} onInput={() => onFieldEdited("hr")} />
           {capturedKeys.has("hr") && <p className="hint ok">캡처로 채운 값이에요. 맞는지 확인해 주세요.</p>}
         </div>
         <div className="field">

@@ -161,7 +161,7 @@ export default function Home() {
               id="goalInput" type="number" min={1} max={300} step={1} defaultValue={goal}
               onChange={(e) => {
                 const v = +e.target.value;
-                if (v > 0 && v <= 300) mutateS((s) => { s.goal = v; });
+                if (v > 0 && v <= 300) mutateS((s) => { s.goal = v; s.goalSet = true; });
               }}
             /> km
           </span>

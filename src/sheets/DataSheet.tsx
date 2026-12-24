@@ -2,13 +2,18 @@ import { useRef, useState } from "react";
 import { uid, useApp } from "../state/AppContext";
 import type { Race } from "../lib/storage";
 import type { Run } from "../lib/tier";
+import { isValidISODate } from "../lib/date";
+import { isValidRunInput } from "../lib/runs";
 import Sheet from "../components/Sheet";
 
 export default function DataSheet() {
   const { S, mutateS } = useApp();
   const dOut = JSON.stringify({
     runs: S.runs, races: S.races,
-    goal: S.goal, tierGender: S.tierGender, tierBirthYear: S.tierBirthYear,
+    // goal은 사용자가 실제로 정한 적 있을 때만 내보냅니다 — 안 그러면 "한 번도 안 정함"과
+    // "기본값 25로 정함"을 불러오는 쪽에서 구분할 수 없습니다.
+    ...(S.goalSet ? { goal: S.goal } : {}),
+    tierGender: S.tierGender, tierBirthYear: S.tierBirthYear,
   });
   const dIn = useRef<HTMLTextAreaElement>(null);
   const outRef = useRef<HTMLTextAreaElement>(null);
@@ -37,20 +42,22 @@ export default function DataSheet() {
       // mutateS의 setS 업데이터는 당장 이 자리에서 안 끝날 수 있어서(React가 다음 렌더로
       // 미룸), 그 안에서 센 added/skipped를 바로 아래서 읽으면 0으로 보일 수 있습니다 —
       // 그래서 중복 판정과 개수 계산을 먼저 다 끝내고, mutateS에는 결과만 넘깁니다.
-      let skipped = 0;
+      let dup = 0;
+      let invalid = 0;
       const runKey = (date: string, course: string, km: number, sec: number) => `${date}|${course}|${km}|${sec}`;
       const seenRuns = new Set(S.runs.map((r) => runKey(r.date, r.course, r.km, r.sec)));
       const newRuns: Run[] = [];
       o.runs.forEach((x: any) => {
-        if (typeof x.km === "number" && typeof x.sec === "number" && x.date) {
-          const course = x.course || "";
-          const km = +x.km;
-          const sec = +x.sec;
-          const key = runKey(x.date, course, km, sec);
-          if (seenRuns.has(key)) { skipped++; return; }
-          seenRuns.add(key);
-          newRuns.push({ id: uid(), date: x.date, course, km, sec, hr: x.hr || "", note: x.note || "" });
-        }
+        const km = +x.km;
+        const sec = +x.sec;
+        // 직접 입력(AddForm)과 같은 기준으로 걸러요 — "abc" 날짜, -5km, 2:00/km보다
+        // 빠른 말도 안 되는 값이 그대로 들어가지 않게.
+        if (!isValidRunInput(km, sec, x.date)) { invalid++; return; }
+        const course = x.course || "";
+        const key = runKey(x.date, course, km, sec);
+        if (seenRuns.has(key)) { dup++; return; }
+        seenRuns.add(key);
+        newRuns.push({ id: uid(), date: x.date, course, km, sec, hr: x.hr || "", note: x.note || "" });
       });
 
       const raceKey = (name: string, date: string) => `${name}|${date}`;
@@ -58,27 +65,29 @@ export default function DataSheet() {
       const newRaces: Race[] = [];
       if (Array.isArray(o.races)) {
         o.races.forEach((x: any) => {
-          if (x.name && x.date) {
-            const key = raceKey(x.name, x.date);
-            if (seenRaces.has(key)) { skipped++; return; }
-            seenRaces.add(key);
-            newRaces.push({ id: uid(), name: x.name, date: x.date, dist: x.dist || "", place: x.place || "" });
-          }
+          if (!x.name || !isValidISODate(x.date)) { invalid++; return; }
+          const key = raceKey(x.name, x.date);
+          if (seenRaces.has(key)) { dup++; return; }
+          seenRaces.add(key);
+          newRaces.push({ id: uid(), name: x.name, date: x.date, dist: x.dist || "", place: x.place || "" });
         });
       }
 
       mutateS((s) => {
         s.runs.push(...newRuns);
         s.races.push(...newRaces);
-        // 이미 값이 있으면 불러온 값으로 덮어쓰지 않고, 비어 있을 때만 채움
-        if (!s.goal && typeof o.goal === "number" && o.goal > 0) s.goal = o.goal;
+        // 이미 정한 적 있으면 불러온 값으로 덮어쓰지 않고, 아직 한 번도 안 정했을 때만 채움
+        if (!s.goalSet && typeof o.goal === "number" && o.goal > 0) { s.goal = o.goal; s.goalSet = true; }
         if (!s.tierGender && (o.tierGender === "m" || o.tierGender === "f")) s.tierGender = o.tierGender;
         if (!s.tierBirthYear && typeof o.tierBirthYear === "number" && o.tierBirthYear > 0) s.tierBirthYear = o.tierBirthYear;
         s.seeded = false;
       });
 
       setErr(null);
-      setResult(`새 기록 ${newRuns.length + newRaces.length}개를 가져왔어요, 건너뜀 ${skipped}개.`);
+      const parts = [`새 기록 ${newRuns.length + newRaces.length}개를 가져왔어요`];
+      if (dup) parts.push(`중복 ${dup}개`);
+      if (invalid) parts.push(`형식이 이상해서 뺀 ${invalid}개`);
+      setResult(parts.join(", ") + ".");
       dIn.current!.value = "";
     } catch {
       setResult(null);

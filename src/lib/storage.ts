@@ -15,6 +15,9 @@ export interface AppStorage {
   seeded: boolean;
   name: string;
   goal: number;
+  /** 사용자가 목표를 직접 바꾼 적 있는지 — goal은 기본값(25)이 항상 들어 있어서,
+   * "아직 안 정했음"과 "25로 정했음"을 구분하려면 이 플래그가 필요합니다. */
+  goalSet?: boolean;
   submitted: Record<string, Record<string, boolean>>;
   runs: Run[];
   races: Race[];
@@ -61,7 +64,7 @@ export function loadStorage(): AppStorage {
   /* 이전 버전에서 예시 기록만 들어 있던 브라우저를 비웁니다.
      기록을 하나라도 직접 추가했으면 seeded가 false라 영향 없습니다. */
   if (S.seeded) {
-    S = merge(seed(), { name: S.name, goal: S.goal });
+    S = merge(seed(), { name: S.name, goal: S.goal, goalSet: S.goalSet });
     saveStorage(S);
   }
   return S;

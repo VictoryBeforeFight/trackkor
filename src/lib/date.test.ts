@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addD, iso, p2, parseD, todayISO, weekStart, inRange, DOW } from "./date";
+import { addD, iso, isValidISODate, p2, parseD, todayISO, weekStart, inRange, DOW } from "./date";
 
 describe("date.ts", () => {
   it("p2는 10 미만만 0을 붙인다", () => {
@@ -37,5 +37,12 @@ describe("date.ts", () => {
   it("DOW는 일~토 7개", () => {
     expect(DOW.length).toBe(7);
     expect(DOW[0]).toBe("일");
+  });
+  it("isValidISODate는 실제 날짜만 통과시킨다", () => {
+    expect(isValidISODate("2026-09-08")).toBe(true);
+    expect(isValidISODate("abc")).toBe(false);
+    expect(isValidISODate("2026-13-45")).toBe(false);
+    expect(isValidISODate("2026-2-5")).toBe(false); // 자리수 안 맞음
+    expect(isValidISODate("")).toBe(false);
   });
 });

@@ -5,8 +5,8 @@ import { fallbackYOffsetFraction, loadImageFromFile, toHighContrastDateImage, to
 import { flattenWords } from "./types";
 
 export class CaptureCancelled extends Error {}
-/** 30초 동안 진행 신호가 없음 — 읽기 도구(엔진·언어 파일) 다운로드가 막힌 것으로 보고 취소합니다. */
-export class CaptureStalled extends Error {}
+/** 읽기 도구(엔진·언어 파일)를 못 받았거나 응답이 없어서 멈췄음 — 사진 문제와는 다른 안내 문구를 씁니다. */
+export class CaptureToolUnavailable extends Error {}
 
 export interface CaptureResult {
   date: string | null;
@@ -24,18 +24,31 @@ export interface CaptureHandle {
 
 const STALL_MS = 30000;
 
+// 화면에 보여줄 전체 진행률은 단계별 raw progress(각 단계마다 0→1로 되풀이됨)를 아래 구간에
+// 매핑해서 만듭니다 — 안 그러면 0%→100%가 여러 번 반복돼 보입니다.
+const STAGE_RANGE: Record<string, [number, number]> = {
+  load: [0, 0.35], eng: [0.35, 0.55], kor: [0.55, 0.8], fallback: [0.8, 1],
+};
+
 /** 버튼을 눌렀을 때만 tesseract.js를 불러옵니다(동적 import, 첫 화면 번들에서 뺌).
  * 시트를 닫으면 cancel()로 작업을 취소하고 진행 중이던 worker를 정리합니다 — 늦게 끝난
  * 결과가 다른 시트를 채우면 안 되므로, 호출부는 반드시 cancel 이후의 promise 거부
  * (CaptureCancelled)를 조용히 무시해야 합니다.
- * onProgress(0~1)로 읽기 진행률을 받을 수 있습니다 — 30초 동안 신호가 없으면
- * CaptureStalled로 끝납니다(네트워크가 막혀 엔진/언어 파일을 못 받는 상황). */
-export function startCapture(file: File, onProgress?: (p: number) => void): CaptureHandle {
+ * onProgress(0~1)로 전체 진행률을 받을 수 있습니다. stallMs(기본 30초) 동안 진행 신호가
+ * 없으면 CaptureToolUnavailable로 끝납니다 — createWorker/reinitialize처럼 네트워크로 파일을
+ * 받는 단계는 await 자체가 안 끝나서 평소의 guard() 지점까지 못 가므로, 그 호출들을
+ * Promise.race로 취소 신호와 묶어서 바로 끝나게 합니다. */
+export function startCapture(file: File, onProgress?: (p: number) => void, stallMs = STALL_MS): CaptureHandle {
   let cancelled = false;
   let stalled = false;
   let worker: Worker | null = null;
   let lastProgressAt = Date.now();
   let stallTimer: ReturnType<typeof setInterval> | null = null;
+  let stage: keyof typeof STAGE_RANGE = "load";
+
+  let rejectCancel!: (e: Error) => void;
+  const cancelPromise = new Promise<never>((_, rej) => { rejectCancel = rej; });
+  cancelPromise.catch(() => { /* Promise.race가 구독하기 전에 거부돼도 unhandled rejection이 안 나게 */ });
 
   function clearStallTimer() {
     if (stallTimer) { clearInterval(stallTimer); stallTimer = null; }
@@ -43,12 +56,13 @@ export function startCapture(file: File, onProgress?: (p: number) => void): Capt
   function startStallWatch() {
     lastProgressAt = Date.now();
     clearStallTimer();
+    const tick = Math.min(2000, Math.max(50, Math.floor(stallMs / 10)));
     stallTimer = setInterval(() => {
-      if (!cancelled && Date.now() - lastProgressAt > STALL_MS) {
+      if (!cancelled && Date.now() - lastProgressAt > stallMs) {
         stalled = true;
         cancel();
       }
-    }, 2000);
+    }, tick);
   }
 
   function killWorker() {
@@ -63,13 +77,38 @@ export function startCapture(file: File, onProgress?: (p: number) => void): Capt
   }
 
   function guard() {
-    if (cancelled) throw stalled ? new CaptureStalled() : new CaptureCancelled();
+    if (cancelled) throw stalled ? new CaptureToolUnavailable() : new CaptureCancelled();
   }
 
   function cancel() {
+    if (cancelled) return;
     cancelled = true;
     clearStallTimer();
+    rejectCancel(stalled ? new CaptureToolUnavailable() : new CaptureCancelled());
     killWorker();
+  }
+
+  // createWorker/reinitialize/recognize가 응답 자체를 안 주면(네트워크가 막혀서) guard()까지
+  // 못 가므로, 그 await를 취소 신호와 Promise.race로 묶어 바로 끝나게 합니다.
+  function race<T>(p: Promise<T>): Promise<T> {
+    return Promise.race([p, cancelPromise]);
+  }
+
+  // import()/createWorker()/reinitialize()는 "읽기 도구"를 받는 단계라, 멈추거나 바로
+  // 실패해도 모두 CaptureToolUnavailable로 묶습니다(사진 문제와 구분). recognize() 실패는
+  // 사진 문제이므로 이 래퍼를 쓰지 않고 race()만 적용해 원래 에러 그대로 둡니다.
+  async function toolStep<T>(p: Promise<T>): Promise<T> {
+    try {
+      return await race(p);
+    } catch (e) {
+      if (e instanceof CaptureCancelled || e instanceof CaptureToolUnavailable) throw e;
+      throw new CaptureToolUnavailable();
+    }
+  }
+
+  function reportProgress(raw: number) {
+    const [s, e] = STAGE_RANGE[stage];
+    onProgress?.(s + raw * (e - s));
   }
 
   const promise = (async (): Promise<CaptureResult> => {
@@ -78,28 +117,35 @@ export function startCapture(file: File, onProgress?: (p: number) => void): Capt
       guard();
       const numberImage = toNumberImage(img);
 
-      const { createWorker, PSM } = await import("tesseract.js");
+      startStallWatch();
+      const { createWorker, PSM } = await toolStep(import("tesseract.js"));
       const PSM_: typeof PSMType = PSM;
       guard();
 
-      startStallWatch();
-      worker = await createWorker("eng", undefined, {
+      const createdWorker = createWorker("eng", undefined, {
         logger: (m) => {
           lastProgressAt = Date.now();
-          if (typeof m.progress === "number") onProgress?.(m.progress);
+          if (typeof m.progress === "number") reportProgress(m.progress);
         },
       });
+      // 취소된 뒤에야 도착한 worker는 쓸 데가 없으니 바로 정리합니다(worker 변수가 아직
+      // null이라 보통의 cancel()이 정리할 대상을 못 찾는 경우를 메웁니다).
+      createdWorker.then((w) => { if (cancelled) w.terminate().catch(() => {}); }, () => {});
+      worker = await toolStep(createdWorker);
       guard();
+
       // 1) 숫자: 폭 1179 이미지 → eng, PSM 6
+      stage = "eng";
       await worker.setParameters({ tessedit_pageseg_mode: PSM_.SINGLE_BLOCK });
-      const engResult = await worker.recognize(numberImage, {}, { blocks: true, text: true });
+      const engResult = await race(worker.recognize(numberImage, {}, { blocks: true, text: true }));
       guard();
 
       // 2) 날짜·심박 라벨: 같은 이미지 → kor, PSM 11 (kor+eng를 같이 쓰면 "9월 8일"이 "9월 82"처럼 깨짐)
-      await worker.reinitialize("kor");
+      stage = "kor";
+      await toolStep(worker.reinitialize("kor"));
       guard();
       await worker.setParameters({ tessedit_pageseg_mode: PSM_.SPARSE_TEXT });
-      const korResultA = await worker.recognize(numberImage, {}, { blocks: true, text: true });
+      const korResultA = await race(worker.recognize(numberImage, {}, { blocks: true, text: true }));
       guard();
 
       const korWordsA = flattenWords(korResultA.data);
@@ -112,9 +158,10 @@ export function startCapture(file: File, onProgress?: (p: number) => void): Capt
 
       if (!date || !hasHrLabelA) {
         // 3) 날짜나 심박 라벨 중 하나라도 없으면 한 번 더: 고대비 이미지로 재시도
+        stage = "fallback";
         const highContrast = toHighContrastDateImage(img);
         guard();
-        const korResultB = await worker.recognize(highContrast, {}, { blocks: true, text: true });
+        const korResultB = await race(worker.recognize(highContrast, {}, { blocks: true, text: true }));
         guard();
         if (!date) date = extractDate(korResultB.data.text, todayISO());
         fallbackKorWords = flattenWords(korResultB.data);
@@ -133,6 +180,7 @@ export function startCapture(file: File, onProgress?: (p: number) => void): Capt
         fallbackYOffsetFraction: fallbackYOffset,
       });
 
+      onProgress?.(1); // fallback 단계를 안 거쳤으면 0.8에 멈춰 있을 수 있어 — 끝나면 항상 100%로
       return {
         date,
         km: dt ? dt.km : null,
