@@ -1,4 +1,4 @@
-import { addD, inRange, parseD, todayISO } from "./date";
+import { addD, inRange, iso, parseD, todayISO } from "./date";
 
 export interface Run {
   id: string;
@@ -175,4 +175,53 @@ export function bestEverTier(runs: Run[], tierGender?: Gender | "", tierBirthYea
   if (!scored.length) return null;
   const best = scored.reduce((a, b) => (b.score > a.score ? b : a));
   return gradeInfo(best.score);
+}
+
+export interface TierGraphDot {
+  date: string;
+  score: number;
+}
+export interface TierGraphData {
+  dots: TierGraphDot[]; // 점 — 그 기록 자체의 점수
+  line: TierGraphDot[]; // 선 — 그 날짜 기준 최근 56일 최고 점수
+  since: string; // x축 시작(오늘로부터 6개월 전)
+  today: string; // x축 끝
+  start: number;
+  current: number;
+  best: number;
+}
+const GRAPH_DAYS = 182; // 6개월
+const GRAPH_WINDOW = 55; // 56일(당일 포함) 최고 점수
+/* 6개월 그래프용 데이터. 기록(점수가 있는 기록)이 2개 미만이면 null — 그래프 대신 안내 문구를 보여주세요. */
+export function tierGraphData(
+  runs: Run[], tierGender?: Gender | "", tierBirthYear?: number, todayStr = todayISO()
+): TierGraphData | null {
+  if (!hasTierProfile(tierGender, tierBirthYear)) return null;
+  const gender = tierGender as Gender;
+  const birthYear = tierBirthYear as number;
+  const scored = runs.map((r) => tierScoreOf(r, gender, birthYear)).filter((x): x is TierScore => !!x);
+  if (scored.length < 2) return null;
+  const today = parseD(todayStr);
+  const since = addD(today, -GRAPH_DAYS);
+  const dots = scored
+    .filter((x) => inRange(x.run.date, since, today))
+    .map((x) => ({ date: x.run.date, score: x.score }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  if (dots.length < 2) return null;
+  const dates = Array.from(new Set(dots.map((d) => d.date)));
+  const line = dates.map((date) => {
+    const from = addD(parseD(date), -GRAPH_WINDOW);
+    const to = parseD(date);
+    const best = scored.filter((x) => inRange(x.run.date, from, to)).reduce((m, x) => Math.max(m, x.score), 0);
+    return { date, score: best };
+  });
+  return {
+    dots,
+    line,
+    since: iso(since),
+    today: todayStr,
+    start: line[0].score,
+    current: line[line.length - 1].score,
+    best: dots.reduce((m, d) => Math.max(m, d.score), 0),
+  };
 }
