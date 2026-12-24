@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AppProvider, useApp } from "./state/AppContext";
 import Tabs from "./components/Tabs";
 import { Wordmark } from "./components/Logo";
@@ -23,6 +24,7 @@ import SubmitSheet from "./sheets/SubmitSheet";
 import ResultSheet from "./sheets/ResultSheet";
 import CardPreviewSheet from "./sheets/CardPreviewSheet";
 import PhotoUnreadableSheet from "./sheets/PhotoUnreadableSheet";
+import CardChoiceSheet from "./sheets/CardChoiceSheet";
 
 const VIEWS: Record<string, React.ComponentType> = {
   home: Home, runs: Runs, best: Best, race: Race, tier: Tier, me: Me,
@@ -52,6 +54,7 @@ function SheetHost() {
     case "result": return <ResultSheet rec={sheet.rec} />;
     case "cardPreview": return <CardPreviewSheet canvas={sheet.canvas} />;
     case "photoUnreadable": return <PhotoUnreadableSheet />;
+    case "cardChoice": return <CardChoiceSheet />;
     default: return null;
   }
 }
@@ -69,6 +72,10 @@ function SaveFailBanner() {
 
 function Shell() {
   const { hash, promote } = useApp();
+  const view = VIEWS[hash] ? hash : "home";
+  useEffect(() => {
+    document.body.dataset.view = view;
+  }, [view]);
   return (
     <div className="app">
       <header className="top">

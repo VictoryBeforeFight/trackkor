@@ -26,6 +26,7 @@ export type SheetState =
   | { type: "norm" }
   | { type: "cardPreview"; canvas: HTMLCanvasElement }
   | { type: "photoUnreadable" }
+  | { type: "cardChoice" }
   | null;
 
 export interface PromoteState {

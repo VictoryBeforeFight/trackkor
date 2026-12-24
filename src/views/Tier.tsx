@@ -1,9 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { parseD, weeksSince } from "../lib/date";
 import { fmtPace, fmtTime } from "../lib/pace";
 import { computeTier, hasUsableRun, medalShelf, tierImg, tierStep, TIER_ART } from "../lib/tier";
 import { decideTierViewState } from "../lib/screenStates";
-import { loadCardFonts, loadImg, drawTierCard, shareTierColorCard } from "../lib/shareCard";
 import { trackTier } from "../lib/analytics";
 import { useApp } from "../state/AppContext";
 import TierMedalCanvas from "../components/TierMedalCanvas";
@@ -65,7 +64,6 @@ export default function Tier() {
   const { S, openSheet } = useApp();
   const state = decideTierViewState(S.tierGender, S.tierBirthYear, S.runs);
   const t = computeTier(S.runs, S.tierGender, S.tierBirthYear);
-  const photoInput = useRef<HTMLInputElement>(null);
 
   // #tier 탭에 들어올 때마다 한 번씩만 셉니다 — 재렌더가 아니라 이 뷰가 새로 마운트될 때(해시가
   // 실제로 바뀌어 들어올 때)만 실행되므로 다른 탭을 오가도 중복 집계되지 않습니다. "시작"은
@@ -80,10 +78,11 @@ export default function Tier() {
   if (!t) return null;
 
   const art = TIER_ART[t.grade.family];
-  const color = art.ui;
   const r = t.run;
   const d = parseD(r.date);
   const pct = t.grade.next ? Math.round(Math.max(0, Math.min(1, (t.score - t.grade.min) / (t.grade.next[0] - t.grade.min))) * 100) : 100;
+  const barFill = art.on === "#FFFFFF" ? "#FFFFFF" : "#14161A";
+  const barTrack = art.on === "#FFFFFF" ? "rgba(255,255,255,.28)" : "rgba(20,22,26,.18)";
 
   let body;
   if (t.resting) {
@@ -95,55 +94,23 @@ export default function Tier() {
     body = <p>가장 높은 티어예요.</p>;
   }
 
-  function tierShare() {
-    if (!t) return;
-    trackTier("share");
-    shareTierColorCard(t.grade.name, t.score, t.grade.family, tierStep(t.grade.name));
-  }
-
-  function tierPhotoPick() {
-    photoInput.current?.click();
-  }
-
-  function onPhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!t || !file) return;
-    trackTier("share");
-    const family = t.grade.family;
-    const step = tierStep(t.grade.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const fonts = loadCardFonts(`${t.grade.name} ${t.score}점`, "많이 뛴 거 말고, 진짜 실력은 몇 티어?");
-      Promise.all([fonts, loadImg(reader.result as string), loadImg(tierImg(family, step))]).then(([, photoImg, medalImg]) => {
-        if (!photoImg) { openSheet({ type: "photoUnreadable" }); return; }
-        const cv = drawTierCard(t.grade.name, t.score, medalImg, photoImg);
-        openSheet({ type: "cardPreview", canvas: cv });
-      });
-    };
-    reader.onerror = () => openSheet({ type: "photoUnreadable" });
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  }
-
   return (
     <>
       <h1 className="view">티어</h1>
       <p className="sub">예상 티어와 메달장</p>
-      <TierMedalCanvas family={t.grade.family} step={tierStep(t.grade.name)} grayscale={t.resting} />
-      <h2 style={{ color, textAlign: "center" }}>{t.grade.name}{t.resting && <span className="rest-badge">쉬는 중</span>}</h2>
-      <p className="meta" style={{ textAlign: "center" }}>예상 티어 · {t.score}점</p>
-      {!t.resting && <div className="tc-bar" style={{ marginBottom: 8 }}><i style={{ width: pct + "%", background: color }} /></div>}
-      {!t.resting && t.grade.next && <p className="hint" style={{ margin: "0 0 14px" }}>{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</p>}
+      <div className="hero" style={{ background: `linear-gradient(135deg, ${art.a}, ${art.b})`, color: art.on, textAlign: "center" }}>
+        <TierMedalCanvas family={t.grade.family} step={tierStep(t.grade.name)} grayscale={t.resting} />
+        <span className="hero-name">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: barTrack }}>쉬는 중</span>}</span>
+        <span className="hero-sub" style={{ marginTop: 2 }}>예상 티어 · {t.score}점</span>
+        {!t.resting && <div className="hero-bar" style={{ background: barTrack, marginLeft: "auto", marginRight: "auto", maxWidth: 220 }}><i style={{ width: pct + "%", background: barFill }} /></div>}
+        {!t.resting && t.grade.next && <span className="hero-sub">{t.grade.next[1]}까지 {t.grade.next[0] - t.score}점</span>}
+      </div>
       {body}
       <div style={{ height: 6 }} />
       <p className="hint" style={{ marginBottom: 4 }}>이 티어를 만든 기록</p>
       <div className="tip flat">{d.getMonth() + 1}.{d.getDate()} {r.course || "러닝"} · {r.km.toFixed(2)}km · {fmtTime(r.sec)}</div>
       <div style={{ height: 16 }} />
-      <div className="row2">
-        <button className="btn sm" type="button" onClick={tierShare}>색 카드 공유</button>
-        <button className="btn sm ghost" type="button" onClick={tierPhotoPick}>사진으로 공유</button>
-      </div>
-      <input ref={photoInput} type="file" accept="image/*" hidden onChange={onPhotoChange} />
+      <button className="btn" type="button" onClick={() => openSheet({ type: "cardChoice" })}>인증 카드 만들기</button>
       <div style={{ height: 20 }} />
       <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
       <div className="medalshelf">
