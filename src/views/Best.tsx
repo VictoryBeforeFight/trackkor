@@ -1,10 +1,24 @@
 import { fmtTime } from "../lib/pace";
-import { parseD } from "../lib/date";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
 import { decideRankBanner } from "../lib/screenStates";
+import { computeTier, TIER_ART } from "../lib/tier";
 import { useApp } from "../state/AppContext";
 import SeedBanner from "../components/SeedBanner";
 import { useEffect, useState } from "react";
+
+function CourseChips() {
+  const { COURSES, courseSlug, switchCourse } = useApp();
+  const list = COURSES || [];
+  if (!list.length) return null;
+  const cur = courseSlug();
+  return (
+    <div className="seg" style={{ marginBottom: 12 }}>
+      {list.map((c) => (
+        <button key={c.slug} type="button" aria-pressed={c.slug === cur} onClick={() => switchCourse(c.slug)}>{c.name}</button>
+      ))}
+    </div>
+  );
+}
 
 function CourseSel() {
   const { COURSES, courseSlug, switchCourse } = useApp();
@@ -25,6 +39,7 @@ function CourseSel() {
 
 function CalcCard() {
   const { CO, BOARD, courseSlug, coName, coKm } = useApp();
+  const [open, setOpen] = useState(false);
   const [km, setKm] = useState("");
   const [m, setM] = useState("");
   const [s, setS] = useState("");
@@ -53,6 +68,10 @@ function CalcCard() {
         setOut(<><div className="pct"><b>상위 {pct}%</b><span>지금 기록이면 {total}명 중 {rank}위 · 환산 {fmtTime(n)}</span></div>{warn}</>);
       })
       .catch(() => setOut(<p className="err">랭킹 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>));
+  }
+
+  if (!open) {
+    return <button className="calctoggle" type="button" onClick={() => setOpen(true)}>예상 순위 계산해 보기</button>;
   }
 
   return (
@@ -106,10 +125,13 @@ function Board() {
     </div>
   ) : null;
 
+  const myTier = computeTier(S.runs, S.tierGender, S.tierBirthYear);
+  const art = myTier ? TIER_ART[myTier.grade.family] : null;
+
   const head = mine ? (
-    <div className="pct">
-      <b>상위 {Math.max(1, Math.round(((myIdx + 1) / rows.length) * 100))}%</b>
-      <span>{tier === "all" ? "전체" : TIERS.find((t) => t[0] === tier)![1].split(" ·")[0]} {rows.length}명 중 {myIdx + 1}위 · 환산 {fmtTime(mine.normalized_s)}</span>
+    <div className="myrank">
+      <span className="mr-sub">{coKm().toFixed(1)}km, {rows.length}명 중</span>
+      <b className="mr-num">{myIdx + 1}위</b>
     </div>
   ) : null;
 
@@ -122,15 +144,15 @@ function Board() {
     );
   } else {
     body = (
-      <ul className="rank">
+      <ul className="boardrank">
         {rows.slice(0, 50).map((r, i) => {
-          const d = parseD(r.ran_at);
-          const cls = [i === 0 ? "best" : "", mine && r.id === mine.id ? "me" : ""].filter(Boolean).join(" ");
+          const isMe = !!(mine && r.id === mine.id);
+          const style = isMe && art ? { background: `linear-gradient(100deg, ${art.a}, ${art.b})`, color: art.on } : undefined;
           return (
-            <li key={r.id} className={cls || undefined}>
-              <b className="n">{i + 1}</b>
-              <span className="nm">{r.nickname}<span className="dt">{d.getMonth() + 1}.{d.getDate()} · 실측 {(r.distance_m / 1000).toFixed(2)}km {fmtTime(r.duration_s)}</span></span>
-              <span className="tm">{fmtTime(r.normalized_s)}</span>
+            <li key={r.id} className={isMe ? "me" : undefined} style={style}>
+              <b className="bn">{i + 1}</b>
+              <span className="bnm">{r.nickname}</span>
+              <span className="btm">{fmtTime(r.normalized_s)}</span>
             </li>
           );
         })}
@@ -141,12 +163,13 @@ function Board() {
   return (
     <div id="boardBox">
       <CtaBlock />
+      <CalcCard />
       {tierSeg}
       {head}
       {body}
       <div className="tip flat">
         실제로 뛴 거리가 조금씩 달라서, {coKm().toFixed(1)}km 기준으로 환산한 기록으로 줄을 세워요.{" "}
-        <button type="button" style={{ color: "var(--brand)", fontWeight: 700 }} onClick={() => openSheet({ type: "norm" })}>왜 환산하나요?</button>
+        <button type="button" style={{ textDecoration: "underline", fontWeight: 700 }} onClick={() => openSheet({ type: "norm" })}>왜 환산하나요?</button>
       </div>
       <div className="tip flat">기록은 자기 신고 기반이에요. 아직 자동으로 검증하진 않아요.</div>
       {A.token && A.nick && (
@@ -189,9 +212,9 @@ function RankBody() {
     <>
       {flash && <><div className="tip bad">{flash}</div><div style={{ height: 12 }} /></>}
       <OfflineBanner />
+      <CourseChips />
       <CourseSel />
       <div style={{ height: 12 }} />
-      <CalcCard />
       {BOARD ? <Board /> : (stillLoading ? <div className="empty">불러오는 중이에요…</div> : null)}
     </>
   );

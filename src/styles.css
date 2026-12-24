@@ -49,7 +49,7 @@ body[data-view="home"]::before,body[data-view="tier"]::before{background:transpa
 .who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);min-height:44px}
 .avatar{width:28px;height:28px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--fg)}
 
-h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
+h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .sub{color:var(--muted);font-size:13.5px;margin:0 0 16px}
 
 .card{background:var(--surface);border-radius:18px;padding:16px;margin-bottom:12px}
@@ -268,6 +268,27 @@ h1.view{font-size:24px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 .cta{margin-bottom:14px}
 .cta .note{font-size:11.5px;color:var(--faint);text-align:center;padding-top:7px;line-height:1.5}
+
+/* 랭킹 탭 — 내 순위(기록이 올라가 있을 때만) */
+.myrank{text-align:center;margin-bottom:18px}
+.myrank .mr-sub{display:block;font-size:14px;color:var(--muted);font-weight:700}
+.myrank .mr-num{display:block;font-family:var(--num);font-size:58px;font-weight:900;letter-spacing:-.04em}
+
+/* 랭킹 탭 — 순위 목록(선 목록), 내 줄만 티어 그라데이션으로 화면 끝까지 */
+.boardrank{list-style:none;margin:0 0 14px;padding:0;border-top:1px solid var(--line)}
+.boardrank li{display:flex;align-items:center;gap:10px;min-height:56px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.boardrank .bn{flex:none;font-family:var(--num);font-weight:700;min-width:30px;color:var(--fg)}
+.boardrank .bnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.boardrank .btm{flex:none;font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700}
+.boardrank li.me{border-bottom:none;
+  margin-left:calc(-1 * max(18px,env(safe-area-inset-left,0px)));
+  margin-right:calc(-1 * max(18px,env(safe-area-inset-right,0px)));
+  padding-left:max(18px,env(safe-area-inset-left,0px));
+  padding-right:max(18px,env(safe-area-inset-right,0px));
+}
+
+/* 랭킹 탭 — 예상 순위 계산기(눌러서 펼침) */
+.calctoggle{display:block;width:100%;background:var(--surface);color:var(--fg);font-weight:700;font-size:15px;padding:14px;border-radius:14px;text-align:center;margin-bottom:12px}
 
 /* races */
 .race{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border-radius:14px;padding:13px 15px;margin-bottom:8px;text-decoration:none;color:inherit}
