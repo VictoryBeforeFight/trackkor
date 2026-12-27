@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { TIER_ART, computeTier, eul, eun, ro, tierImg, tierStep } from "../lib/tier";
-import { currentSeasonView, seasonDateRange, seasonDay, type Season } from "../lib/season";
+import { currentSeasonView, seasonDateRange, seasonDay, seasonIGa, seasonLabelNbsp, type Season } from "../lib/season";
 import { loadImg, playTierUp, shareSeasonColorCard } from "../lib/shareCard";
 import { todayISO } from "../lib/date";
 import { trackTier } from "../lib/analytics";
@@ -86,12 +86,12 @@ export default function SeasonFinaleOverlay({ season }: { season: Season }) {
   let boxLine1: string, boxLine2: string;
   if (cur?.resting) {
     boxLine1 = `지금 티어 ${cur.grade.name}${eun(cur.grade.name)} 쉬는 중이에요`;
-    boxLine2 = `5km 한\u00A0번이면 티어가 돌아오고, ${newLabel} 메달도 생겨요.`;
+    boxLine2 = `5km 한\u00A0번이면 티어가 돌아오고, ${seasonLabelNbsp(newLabel)} 메달도 생겨요.`;
   } else {
-    boxLine1 = cur ? `지금 티어 ${cur.grade.name}${eun(cur.grade.name)} 그대로예요` : `${newLabel}가 시작됐어요`;
+    boxLine1 = cur ? `지금 티어 ${cur.grade.name}${eun(cur.grade.name)} 그대로예요` : `${seasonLabelNbsp(newLabel)}${seasonIGa(newLabel)} 시작됐어요`;
     boxLine2 = newSeason?.grade
-      ? `${newLabel}${eun(newLabel)} ${seasonDay(newSeason.from)}에 시작했어요.`
-      : `${newLabel}${eun(newLabel)} ${newSeason ? seasonDay(newSeason.from) : ""}에 시작했어요. 5km 한\u00A0번이면 새 시즌 메달이 생겨요.`;
+      ? `${seasonLabelNbsp(newLabel)}${eun(newLabel)} ${seasonDay(newSeason.from)}에 시작했어요.`
+      : `${seasonLabelNbsp(newLabel)}${eun(newLabel)} ${newSeason ? seasonDay(newSeason.from) : ""}에 시작했어요. 5km 한\u00A0번이면 새 시즌 메달이 생겨요.`;
   }
 
   function makeCard() {
@@ -105,26 +105,28 @@ export default function SeasonFinaleOverlay({ season }: { season: Season }) {
     <div className="promo-scrim season-finale" role="dialog" aria-modal="true">
       <div className="promo-flood" ref={floodRef} />
       <button className="promo-x" type="button" aria-label="닫기" style={{ color: art.on }} onClick={closeSeasonFinale}>&times;</button>
-      <div className="promo-stage">
-        <canvas className="promo-medal" ref={cvRef} width={840} height={840} aria-hidden="true" />
-      </div>
-      <div className="promo-reveal" ref={revealRef}>
-        <div className="promo-text">
-          <h2 className="season-finale-title" style={{ color: art.on }}>
-            {season.label}{eul(season.label)}<br />{season.grade.name}{ro(season.grade.name)} 마쳤어요
-          </h2>
-          <p className="season-finale-sub" style={{ color: art.on }}>
-            {seasonDay(season.from)}부터 {seasonDay(season.to)}까지 가장 높았던 티어예요.
-          </p>
-          <div className="season-finale-box" style={{ background: `color-mix(in srgb, ${art.b} 45%, transparent)`, color: art.on }}>
-            <p>{boxLine1}</p>
-            <p>{boxLine2}</p>
-          </div>
+      <div className="promo-body">
+        <div className="promo-stage">
+          <canvas className="promo-medal" ref={cvRef} width={840} height={840} aria-hidden="true" />
         </div>
-        <div className="promo-actions">
-          <button className="season-finale-cta" type="button" style={{ background: art.on, color: art.b }} onClick={makeCard}>시즌 카드 만들기</button>
-          <button className="season-finale-close" type="button" style={{ color: art.on }} onClick={closeSeasonFinale}>닫기</button>
-          <p className="season-finale-foot" style={{ color: art.on }}>기록은 그대로 남아요. 파일 보관은 내 정보의 내보내기에서 할 수 있어요.</p>
+        <div className="promo-reveal" ref={revealRef}>
+          <div className="promo-text">
+            <h2 className="season-finale-title" style={{ color: art.on }}>
+              {seasonLabelNbsp(season.label)}{eul(season.label)}<br />{season.grade.name}{ro(season.grade.name)} 마쳤어요
+            </h2>
+            <p className="season-finale-sub" style={{ color: art.on }}>
+              {seasonDay(season.from)}부터 {seasonDay(season.to)}까지 가장 높았던 티어예요.
+            </p>
+            <div className="season-finale-box" style={{ background: `color-mix(in srgb, ${art.b} 45%, transparent)`, color: art.on }}>
+              <p>{boxLine1}</p>
+              <p>{boxLine2}</p>
+            </div>
+          </div>
+          <div className="promo-actions">
+            <button className="season-finale-cta" type="button" style={{ background: art.on, color: art.b }} onClick={makeCard}>시즌 카드 만들기</button>
+            <button className="season-finale-close" type="button" style={{ color: art.on }} onClick={closeSeasonFinale}>닫기</button>
+            <p className="season-finale-foot" style={{ color: art.on }}>기록은 그대로 남아요. 파일 보관은 내 정보의 내보내기에서 할 수 있어요.</p>
+          </div>
         </div>
       </div>
     </div>

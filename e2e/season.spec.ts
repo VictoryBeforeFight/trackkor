@@ -176,3 +176,37 @@ test("지난 시즌 목록에서 누르면 그 시즌의 색 카드가 바로 �
   ]);
   expect(download.suggestedFilename()).toBe("track-season.png");
 });
+
+test("이번 시즌 칸이 인증 카드 만들기 버튼보다 위에 있음", async ({ page }) => {
+  await page.addInitScript((seen) => {
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      runs: [{ id: "1", date: "2025-01-10", course: "", km: 5, sec: 1500, hr: "", note: "" }],
+      races: [], tierGender: "m", tierBirthYear: 1995, seasonSeen: seen,
+    }));
+  }, prevSeasonKey());
+  await page.goto("/#tier");
+  const cardBox = await page.locator(".season-card").boundingBox();
+  const btnBox = await page.locator(".btn.cardbtn").boundingBox();
+  expect(cardBox).not.toBeNull();
+  expect(btnBox).not.toBeNull();
+  expect(cardBox!.y).toBeLessThan(btnBox!.y);
+});
+
+test("320×568에서 마무리 화면의 맨 아래 문구와 닫기 버튼까지 닿을 수 있음(쉬는 중)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript((data) => {
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      // 유일한 기록이 전전 시즌이라 지금 티어도 쉬는 중 — 상자 문구가 가장 길어지는 경우
+      runs: [{ id: "1", date: data.date, course: "", km: 5, sec: 1500, hr: "", note: "" }],
+      races: [], tierGender: "m", tierBirthYear: 1995, seasonSeen: data.seen,
+    }));
+  }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
+  await page.goto("/#tier");
+  await expect(page.locator(".season-finale-close")).toBeVisible({ timeout: 2000 });
+  await page.locator(".season-finale-foot").scrollIntoViewIfNeeded();
+  await expect(page.locator(".season-finale-foot")).toBeInViewport();
+  await page.locator(".season-finale-close").scrollIntoViewIfNeeded();
+  await expect(page.locator(".season-finale-close")).toBeInViewport();
+});

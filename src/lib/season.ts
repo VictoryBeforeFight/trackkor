@@ -40,6 +40,10 @@ export function seasonDateRange(s: Pick<Season, "from" | "to">): string {
   const f = parseD(s.from), t = parseD(s.to);
   return `${f.getMonth() + 1}월 ${f.getDate()}일 ~ ${t.getMonth() + 1}월 ${t.getDate()}일`;
 }
+/* "2027 시즌 1" → "시즌"과 숫자 사이에 줄바꿈 방지 nbsp — 좁은 화면 줄바꿈에서 숫자만 떨어지는 것을 막음 */
+export function seasonLabelNbsp(label: string): string {
+  return label.replace(/ (\d+)$/, "\u00A0$1");
+}
 /* 날짜 하나를 "1월 1일"로 — 마무리 화면 문장("1월 1일부터 ~까지")과 이번 시즌 칸 progress bar 양 끝용 */
 export function seasonDay(dateStr: string): string {
   const d = parseD(dateStr);

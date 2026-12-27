@@ -209,9 +209,9 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .season-card-row1 span{font-size:13px;font-weight:700;color:var(--muted)}
 .season-card-row2{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .season-card-medal{width:76px;height:76px;object-fit:contain;flex:none}
-.season-card-medal.empty{filter:brightness(0) invert(1);opacity:.15}
+.season-card-medal.is-outline{filter:brightness(0) invert(1);opacity:.15}
 @media (prefers-color-scheme: light){
-  .season-card-medal.empty{filter:brightness(0);opacity:.13}
+  .season-card-medal.is-outline{filter:brightness(0);opacity:.13}
 }
 .season-card-sub{display:block;font-size:13px;font-weight:600;color:var(--muted)}
 .season-card-grade{display:block;font-size:26px;font-weight:900}
@@ -255,15 +255,24 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 /* 승급 연출 — 전체 화면 */
 .promo-scrim{position:fixed;inset:0;z-index:50;background:#08090B;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;padding:24px max(24px,env(safe-area-inset-left,0px));overflow:hidden}
-.promo-x{position:absolute;right:7px;top:calc(7px + env(safe-area-inset-top,0px));color:var(--muted);font-size:26px;line-height:1;z-index:2;padding:9px}
+  align-items:center;padding:24px max(24px,env(safe-area-inset-left,0px));overflow-y:auto;-webkit-overflow-scrolling:touch}
+.promo-x{position:absolute;right:0;top:env(safe-area-inset-top,0px);width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:26px;line-height:1;z-index:2}
+.promo-body{width:100%;display:flex;flex-direction:column;align-items:center;flex:none;margin:auto 0}
 .promo-stage{position:relative;z-index:1;width:min(70vw,300px);height:min(70vw,300px);display:grid;place-items:center;flex:none}
 /* playTierUp/showFallback이 매 프레임 style을 직접 바꿉니다 — transition이나 .on 같은 CSS 전환을 두면
-   JS가 넣는 값보다 한 박자 늦게 따라와서 어긋나므로 여기엔 자리만 잡아둡니다(실제 위치·크기·색은 JS가 정함). */
-.promo-flood{position:absolute;z-index:0;pointer-events:none}
+   JS가 넣는 값보다 한 박자 늦게 따라와서 어긋나므로 여기엔 자리만 잡아둡니다(실제 위치·크기·색은 JS가 정함).
+   flood는 position:fixed로 직접 설정됩니다(shareCard.ts) — promo-scrim의 스크롤 가능 높이에 큰 원이
+   끼어들어 빈 곳까지 밀리는 것을 막기 위함. */
+.promo-flood{position:fixed;z-index:0;pointer-events:none}
 .promo-medal{position:relative;z-index:1;width:100%;height:100%}
 .promo-reveal{position:relative;z-index:1;width:100%;display:flex;flex-direction:column;align-items:center;opacity:0}
 .promo-text{text-align:center;margin-top:20px}
+@media (max-height:700px){
+  .promo-stage{width:min(45vw,180px);height:min(45vw,180px)}
+  .promo-text{margin-top:12px}
+  .promo-actions{margin-top:16px}
+  .season-finale-sub{margin-bottom:10px}
+}
 .promo-text h2{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.02em}
 .promo-score{color:var(--muted);font-family:var(--num);font-size:15px;margin:0}
 .promo-actions{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;margin-top:26px}

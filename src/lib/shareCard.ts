@@ -56,7 +56,6 @@ export function playTierUp(
   calm: boolean,
   onDone?: () => void
 ): () => void {
-  flood.style.position = "absolute";
   medal.style.transform = "none";
   const art = TIER_ART[family];
   const box = flood.parentElement!.getBoundingClientRect();
@@ -65,8 +64,10 @@ export function playTierUp(
   const cy = m.top + m.height / 2 - box.top;
   const R = Math.hypot(Math.max(cx, box.width - cx), Math.max(cy, box.height - cy));
   const D = (R * 2) / 0.8;
+  // flood는 fixed로 둡니다 — promo-scrim이 스크롤 가능(overflow-y:auto)해지면서, 화면보다 훨씬
+  // 큰 이 원(absolute였다면 scrollHeight를 끌어올림)이 빈 스크롤 영역을 만들지 않게 하기 위함.
   flood.style.cssText =
-    "position:absolute;border-radius:50%;pointer-events:none;width:" + D + "px;height:" + D + "px;left:" +
+    "position:fixed;border-radius:50%;pointer-events:none;width:" + D + "px;height:" + D + "px;left:" +
     (cx - D / 2) + "px;top:" + (cy - D / 2) + "px;background:radial-gradient(closest-side," + art.a + "," + art.b + " 80%," + art.b + "00)";
   flood.parentElement!.style.background = "#08090B";
   function part(ms: number, a: number, b: number) { return Math.max(0, Math.min(1, (ms - a) / (b - a))); }

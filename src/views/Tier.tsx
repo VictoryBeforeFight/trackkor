@@ -85,7 +85,7 @@ function CurrentSeasonCard({ season, resting }: { season: NonNullable<ReturnType
           </>
         ) : (
           <>
-            <img className="season-card-medal empty" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" />
+            <img className="season-card-medal is-outline" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" />
             <div>
               <b className="season-card-empty-title">5km 한&nbsp;번이면 시즌 메달이 생겨요</b>
               <span className="season-card-sub">{seasonDay(season.from)}부터 달린 기록으로 정해요</span>
@@ -193,9 +193,10 @@ export default function Tier() {
         <span className="hero-tiername">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: art.on === "#FFFFFF" ? "rgba(255,255,255,.22)" : "rgba(20,22,26,.22)" }}>쉬는 중</span>}</span>
         <span className="hero-score">예상 {t.score}점</span>
       </div>
-      <button className="btn cardbtn" type="button" onClick={() => openSheet({ type: "cardChoice" })}>인증 카드 만들기</button>
       <div style={{ height: 16 }} />
       <CurrentSeasonCard season={curSeason} resting={t.resting} />
+      <div style={{ height: 14 }} />
+      <button className="btn cardbtn" type="button" onClick={() => openSheet({ type: "cardChoice" })}>인증 카드 만들기</button>
       <div style={{ height: 20 }} />
       {body}
       <div style={{ height: 6 }} />

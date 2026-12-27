@@ -78,20 +78,22 @@ export default function PromoteOverlay({ grade, score, isFirst }: { grade: Grade
     <div className="promo-scrim" role="dialog" aria-modal="true">
       <div className="promo-flood" ref={floodRef} />
       <button className="promo-x" type="button" aria-label="닫기" style={{ color: art.on }} onClick={() => closePromote()}>&times;</button>
-      <div className="promo-stage">
-        <canvas className="promo-medal" ref={cvRef} width={840} height={840} aria-hidden="true" />
-      </div>
-      <div className="promo-reveal" ref={revealRef}>
-        <div className="promo-text">
-          <h2 style={{ color: art.on }}>{grade.name}{isFirst ? eyo(grade.name) + "!" : ro(grade.name) + " 올라갔어요!"}</h2>
-          <p className="promo-score" style={{ color: art.on }}>{score}점</p>
+      <div className="promo-body">
+        <div className="promo-stage">
+          <canvas className="promo-medal" ref={cvRef} width={840} height={840} aria-hidden="true" />
         </div>
-        <div className="promo-actions">
-          <button
-            className="btn sm" type="button"
-            onClick={() => { trackTier("share"); shareTierColorCard(grade.name, score, grade.family, tierStep(grade.name)); }}
-          >카드 공유하기</button>
-          <button className="btn ghost sm" type="button" onClick={() => closePromote()}>닫기</button>
+        <div className="promo-reveal" ref={revealRef}>
+          <div className="promo-text">
+            <h2 style={{ color: art.on }}>{grade.name}{isFirst ? eyo(grade.name) + "!" : ro(grade.name) + " 올라갔어요!"}</h2>
+            <p className="promo-score" style={{ color: art.on }}>{score}점</p>
+          </div>
+          <div className="promo-actions">
+            <button
+              className="btn sm" type="button"
+              onClick={() => { trackTier("share"); shareTierColorCard(grade.name, score, grade.family, tierStep(grade.name)); }}
+            >카드 공유하기</button>
+            <button className="btn ghost sm" type="button" onClick={() => closePromote()}>닫기</button>
+          </div>
         </div>
       </div>
     </div>
