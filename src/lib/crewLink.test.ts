@@ -49,6 +49,16 @@ describe("parseCrewInviteInput", () => {
   it("다른 서비스 주소는 거부(우리 도메인이 아니면 crew/<뭐든>이 있어도 안 받음)", () => {
     expect(parseCrewInviteInput("https://example.com/crew/abc")).toBeNull();
   });
+  it("주소가 둘 이상이면 전부 보고 우리 도메인을 찾음(첫 주소만 보던 버그 — 검수 피드백)", () => {
+    expect(
+      parseCrewInviteInput(`자세한 건 https://example.com/안내 참고하고, 참여는 https://trackkor.vercel.app/#crew/${TOKEN_A} 여기로`),
+    ).toBe(TOKEN_A);
+    // 둘 다 다른 도메인이면 그대로 거부
+    expect(parseCrewInviteInput("https://example.com/a https://other.com/b")).toBeNull();
+  });
+  it("도메인의 대문자도 같은 것으로 봄", () => {
+    expect(parseCrewInviteInput(`https://TRACKKOR.VERCEL.APP/#crew/${TOKEN_A}`)).toBe(TOKEN_A);
+  });
   it("토큰이 uuid 모양이 아니면 거부", () => {
     expect(parseCrewInviteInput("#crew/abc-123")).toBeNull();
     expect(parseCrewInviteInput("crew/abc-123")).toBeNull();

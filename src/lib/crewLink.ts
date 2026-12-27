@@ -27,11 +27,19 @@ function findInviteToken(v: string): string | null {
 export function parseCrewInviteInput(raw: string): string | null {
   const v = raw.trim();
   if (!v) return null;
-  const urlMatch = v.match(/https?:\/\/([^/\s]+)([^\s]*)/i);
-  if (urlMatch) {
-    const host = urlMatch[1].replace(/:\d+$/, "");
-    if (typeof location !== "undefined" && host !== location.hostname) return null;
-    return findInviteToken(urlMatch[2]) ?? findInviteToken(v);
+  const urlRe = /https?:\/\/([^/\s]+)([^\s]*)/gi;
+  const urls = [...v.matchAll(urlRe)];
+  if (urls.length > 0) {
+    // 주소가 둘 이상 섞여 있어도(예: 안내 문구에 다른 사이트 링크가 같이 있는 경우) 전부
+    // 보고, 이 앱 자신의 주소인 것을 찾습니다(첫 주소만 보던 버그 — 검수 피드백). 대문자
+    // 도메인도 같은 것으로 봅니다.
+    for (const m of urls) {
+      const host = m[1].replace(/:\d+$/, "").toLowerCase();
+      if (typeof location !== "undefined" && host === location.hostname.toLowerCase()) {
+        return findInviteToken(m[2]) ?? findInviteToken(v);
+      }
+    }
+    return null; // 주소가 있었는데 전부 이 서비스 주소가 아님
   }
   const found = findInviteToken(v);
   if (found) return found;

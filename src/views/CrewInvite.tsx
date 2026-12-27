@@ -19,7 +19,7 @@ import { crewErrorMessage } from "../lib/crewMessages";
 import { withEunNeun } from "../lib/josa";
 import { tierImg } from "../lib/tier";
 import { Wordmark } from "../components/Logo";
-import { CheckGlyph, XGlyph } from "../components/crewIcons";
+import { CheckGlyph, LinkGlyph, XGlyph } from "../components/crewIcons";
 import CrewExceptionScreen from "../components/CrewExceptionScreen";
 import { useApp } from "../state/AppContext";
 
@@ -50,7 +50,7 @@ function WifiOffIcon() {
 function AlertIcon() {
   return (
     <svg viewBox="0 0 24 24" width="72" height="72" fill="none" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9.5" /><path d="M12 7.5v6" /><circle cx="12" cy="16.8" r=".15" fill="var(--muted)" stroke="none" />
+      <circle cx="12" cy="12" r="9.5" /><path d="M12 7.5v6" /><circle cx="12" cy="17" r="1.3" fill="var(--muted)" stroke="none" />
     </svg>
   );
 }
@@ -174,7 +174,7 @@ export default function CrewInvite({ token }: { token: string }) {
             <li><span className="n">2</span>&apos;다른 브라우저로 열기&apos;를 골라요</li>
             <li><span className="n">3</span>사파리나 크롬에서 참여하기를 눌러요</li>
           </ol>
-          <button className="btn ghost" type="button" onClick={copyLink}>{copied ? "복사했어요" : "링크 복사"}</button>
+          <button className="btn ghost" type="button" onClick={copyLink}><LinkGlyph />{copied ? "복사했어요" : "링크 복사"}</button>
           <p className="fine">메뉴가 안 보이면 링크를 복사해 브라우저 주소창에{"\u00A0"}붙여 넣어 주세요.</p>
         </div>
       </div>
@@ -297,13 +297,13 @@ export default function CrewInvite({ token }: { token: string }) {
           {submitting ? "참여하는 중…" : "참여하기"}
         </button>
         <p className="hint" style={{ textAlign: "center" }}>티어가 아직 없어도 들어갈 수 있어요.</p>
-        {!online && <p className="hint" style={{ textAlign: "center", color: "var(--err)" }}>인터넷에 연결한 뒤 다시 해 주세요.</p>}
-        {online && joinErr && !nickServerErr && <p className="hint" style={{ textAlign: "center", color: "var(--err)" }}>{crewErrorMessage(joinErr)}</p>}
+        {!online && <p className="crewerr" style={{ textAlign: "center" }}>인터넷에 연결한 뒤 다시 해 주세요.</p>}
+        {online && joinErr && !nickServerErr && <p className="crewerr" style={{ textAlign: "center" }}>{crewErrorMessage(joinErr)}</p>}
 
         {showPwaHint && (
           <div className="pwaline">
             <p>홈 화면에 추가한 TRACK을 쓰고 있나요? 링크를 복사해 앱의 랭킹 탭에{"\u00A0"}붙여 넣어 주세요.</p>
-            <button type="button" onClick={copyLink}>{copied ? "복사했어요" : "링크 복사"}</button>
+            <button type="button" onClick={copyLink}><LinkGlyph />{copied ? "복사했어요" : "링크 복사"}</button>
           </div>
         )}
       </div>

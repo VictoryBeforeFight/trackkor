@@ -459,10 +459,13 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 /* 메달 받침대 — 가운데(2번째)가 "위로 솟는" 게 아니라 겹칠 때 앞에 옴(검수 피드백: translateY
  * 금지, z-index만). 그림은 CrewEmpty.tsx/CrewInvite.tsx에서 모두 1단계로 씁니다. */
 .medalpodium{display:flex;justify-content:center;align-items:center;margin-bottom:14px}
-.medalpodium img{display:block;margin-left:-12px}
+/* SPEC의 -11·-12는 메달 양쪽 여백이라, 한쪽(margin-left)만으로 같은 간격을 내려면
+ * 두 배로 줘야 겹치는 정도가 시안과 맞습니다(검수 피드백: 왼쪽 끝 사이 거리 76px
+ * 메달은 52px, 68px 메달은 46px). */
+.medalpodium img{display:block;margin-left:-24px}
 .medalpodium img:first-child{margin-left:0}
 .medalpodium img:nth-child(2){position:relative;z-index:1}
-.medalpodium.sm img{margin-left:-11px}
+.medalpodium.sm img{margin-left:-22px}
 .medalpodium.sm img:first-child{margin-left:0}
 
 /* 크루가 없을 때(2번 화면) */
@@ -485,11 +488,13 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 /* 크루 이름·닉네임 입력(만들기 시트 등) — 라벨은 늘 왼쪽 정렬(검수 피드백: 가운데 정렬된
  * 화면 안에 있어도 라벨만은 왼쪽으로, 칸과 6px). */
-.field.crew label{text-align:left;margin-bottom:6px}
+/* 라벨을 flex 한 줄로(글자수 칸을 float 대신 justify-content로) — float로 뒀을 때 그
+ * 아래의 input까지 밀려 라벨~칸 사이가 늘어나는 레이아웃 문제가 있었습니다. */
+.field.crew label{display:flex;justify-content:space-between;align-items:baseline;text-align:left;margin-bottom:6px;line-height:1.2}
 .field.crew input{height:54px;border-radius:14px;border-width:1.5px;padding:0 14px;font-size:16px}
 .field.crew input.bad{border-color:var(--err)}
 .field.crew input:focus{border-color:var(--fg)}
-.field.crew .cnt{float:right;font-weight:400;color:var(--muted);font-size:13px}
+.field.crew .cnt{font-weight:400;color:var(--muted);font-size:13px}
 .field.crew .cnt.bad{color:var(--err)}
 .field.crew .msg{font-size:14px;font-weight:600;color:var(--err);margin:6px 2px 0;text-align:left}
 .field.crew .hint{font-size:13px;color:var(--muted);margin:6px 2px 0;text-align:left}
@@ -524,7 +529,7 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .crewinvite .cnt{color:var(--muted);font-size:15px;font-weight:600;margin:0 0 14px}
 .crewinvite .info{background:var(--surface);border-radius:16px;padding:12px;text-align:left;margin-bottom:16px}
 .crewinvite .info .t{font-size:15px;font-weight:700;margin:0 0 6px}
-.crewinvite .info .i{display:flex;gap:8px;font-size:14px;margin:0 0 25px;align-items:flex-start}
+.crewinvite .info .i{display:flex;gap:8px;font-size:14px;margin:0 0 3px;align-items:flex-start}
 .crewinvite .info .i:last-child{margin-bottom:0}
 .crewinvite .info .i svg{flex:none;margin-top:1px}
 .crewinvite .info .i.yes{color:var(--fg)}

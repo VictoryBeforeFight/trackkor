@@ -13,7 +13,7 @@ function loggedOutForRanking(A: AuthState): boolean {
 }
 import { useApp } from "../state/AppContext";
 import SeedBanner from "../components/SeedBanner";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function CourseChips() {
   const { COURSES, courseSlug, switchCourse } = useApp();
@@ -282,25 +282,57 @@ function CrewOrCourse() {
   const [tab, setTab] = useState<"crew" | "course">("course");
   const [autoApplied, setAutoApplied] = useState(false);
   const [load, setLoad] = useState<CrewLoad>({ k: "loading" });
+  // 요청 번호 — 늦게 돌아온 옛 응답이 그 뒤에 보낸 새 요청의 결과를 덮지 않게 막습니다
+  // (검수 피드백: alive 플래그가 빠져 있었음).
+  const reqRef = useRef(0);
+  const uidRef = useRef(A.uid);
+  const prevSheetTypeRef = useRef(sheet?.type);
 
-  function reload() {
-    setLoad({ k: "loading" });
+  function reload(forUid: string | undefined) {
+    const myReq = ++reqRef.current;
+    // 다시 받는 동안과 실패했을 때도 앞서 받아 둔 정보는 지우지 않습니다(검수 피드백) —
+    // "불러오는 중"으로 바뀌는 건 아직 한 번도 성공한 적이 없을 때뿐입니다.
+    setLoad((prev) => (prev.k === "ok" ? prev : { k: "loading" }));
     crewGet(A).then(
       (c) => {
+        if (reqRef.current !== myReq) return;
         setLoad({ k: "ok", crew: c });
         if (!autoApplied) { setTab(c ? "crew" : "course"); setAutoApplied(true); }
       },
       (e: unknown) => {
-        setLoad({ k: "error", offline: crewErrorCode(e) === "offline" });
+        if (reqRef.current !== myReq) return;
+        setLoad((prev) => (prev.k === "ok" && uidRef.current === forUid ? prev : { k: "error", offline: crewErrorCode(e) === "offline" }));
         if (!autoApplied) setAutoApplied(true);
       },
     );
   }
-  // sheet가 바뀔 때마다(크루 만들기 시트가 닫힐 때 포함) 다시 받습니다 — 검수 피드백: "나중에"/
-  // X/바깥을 눌러 시트를 닫아도 방금 만든 크루가 바로 보여야 합니다. A가 바뀔 때도(로그인이
-  // 바뀐 경우) 다시 받습니다.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(reload, [A, sheet]);
+
+  // 처음 열렸을 때 한 번 받습니다.
+  useEffect(() => {
+    reload(A.uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 로그인한 사람(uid)이 바뀐 때만 다시 받습니다 — 토큰만 갱신돼도 A 객체 자체는 바뀌지만
+  // uid는 그대로라, A 전체를 의존성으로 두면 너무 자주 다시 받습니다(검수 피드백).
+  useEffect(() => {
+    const prevUid = uidRef.current;
+    uidRef.current = A.uid;
+    if (prevUid === A.uid) return;
+    // 사람이 바뀌면 앞 사람의 크루 정보를 바로 지웁니다(검수 피드백).
+    setLoad({ k: "loading" });
+    reload(A.uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [A.uid]);
+
+  // 크루 만들기 시트가 닫힐 때만 다시 받습니다(그 전에는 열려 있었다는 것으로 판단) — 다른
+  // 시트를 여닫을 때마다 다시 받던 버그를 좁힌 것입니다(검수 피드백).
+  useEffect(() => {
+    const wasCreateSheet = prevSheetTypeRef.current === "crewCreate";
+    prevSheetTypeRef.current = sheet?.type;
+    if (wasCreateSheet && !sheet) reload(uidRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet]);
 
   return (
     <>
@@ -311,7 +343,7 @@ function CrewOrCourse() {
       </div>
       {tab === "crew" ? (
         load.k === "loading" ? <div className="empty">불러오는 중이에요…</div>
-        : load.k === "error" ? <CrewLoadError offline={load.offline} onRetry={reload} />
+        : load.k === "error" ? <CrewLoadError offline={load.offline} onRetry={() => reload(uidRef.current)} />
         : load.crew ? <CrewStub crew={load.crew} /> : <CrewEmpty />
       ) : (
         <RankBody />
