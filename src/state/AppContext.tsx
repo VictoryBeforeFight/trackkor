@@ -142,10 +142,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const closePromote = useCallback(() => setPromote(null), []);
   const closeSeasonFinale = useCallback(() => setSeasonFinale(null), []);
-  // 티어 화면을 열 때마다 불려서, 끝난 뒤 아직 안 본 시즌이 있으면 마무리 화면을 한 번 띄웁니다.
-  // 승급 화면이 떠 있으면(마침 그 순간 다른 곳에서 승급 중이면) 이번엔 건너뛰고 다음에 다시 시도합니다.
+  // 앱을 처음 열 때(부팅 체인이 끝난 뒤)와, 켜 둔 채 날짜가 지나고 돌아올 때(visibilitychange)
+  // 불려서, 끝난 뒤 아직 안 본 시즌이 있으면 마무리 화면을 한 번 띄웁니다. 승급 화면이나 다른
+  // 시트가 떠 있으면(로그인 링크 처리로 연 제출 시트 포함) 이번엔 건너뛰고 다음에 다시 시도합니다.
   const maybeShowSeasonFinale = useCallback(() => {
-    if (promote) return;
+    if (promote || sheet) return;
     setS((cur) => {
       const seasons = allSeasonsWithRuns(cur.runs, cur.tierGender, cur.tierBirthYear, todayISO());
       const due = seasonFinaleDue(seasons, cur.seasonSeen);
@@ -155,7 +156,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSaveFailed(!saveStorage(next));
       return next;
     });
-  }, [promote]);
+  }, [promote, sheet]);
+  const maybeShowSeasonFinaleRef = useRef(maybeShowSeasonFinale);
+  maybeShowSeasonFinaleRef.current = maybeShowSeasonFinale;
 
   const loadCourseCached = useCallback(
     (slug: string): Promise<Course | null> => {
@@ -189,6 +192,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .catch(() => setBoardError(true));
   }, [COURSES, courseSlug, loadCourseCached]);
   afterRankRef.current = afterRank;
+
+  // 앱을 켜 둔 채 날짜가 지나고 돌아올 때(탭 전환, 화면 끔 등) 시즌 마무리를 다시 확인합니다.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === "visible") maybeShowSeasonFinaleRef.current();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   // 온라인/오프라인 — 끊겼다가 돌아오면 afterRank를 다시 불러서 boardError를 자연히 풀리게 함
   useEffect(() => {
@@ -329,7 +341,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // hashchange를 안 일으켜서 hash 상태가 옛 값(#access_token=.../#error=...)에 그대로 남음 — 직접 맞춤
       setHash(getHash());
     }
-    if (!SB_ON) return;
+    if (!SB_ON) { maybeShowSeasonFinaleRef.current(); return; }
     (shouldLoadMe ? sbLoadMe(a2) : Promise.resolve(a2))
       .then((a3) => {
         return loadCourseCached(courseSlug()).then((c) => {
@@ -358,7 +370,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (hashRef.current === "best") afterRank();
         if (openSubmit) setSheet({ type: "submit", id: openSubmit });
       })
-      .catch(() => {});
+      .catch(() => {})
+      // 매직링크/제출 시트 처리가 끝난 뒤에만 시즌 마무리를 확인합니다 — 성공이든 실패든,
+      // 로그인 링크 처리로 시트가 열렸다면 그 시트가 이미 열린 다음이라 서로 안 겹칩니다.
+      .finally(() => maybeShowSeasonFinaleRef.current());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

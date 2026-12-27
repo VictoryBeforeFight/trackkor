@@ -78,7 +78,7 @@ test("확인 후 새로고침해도 다시 안 뜸(저장소에 확인 표시)",
   await expect(page.locator(".season-finale")).toHaveCount(0);
 });
 
-test("이 기능이 막 생긴 사용자(seasonSeen 없음)는 옛 시즌 마무리가 안 뜸 — 로드 시 지금 시즌으로 채워짐", async ({ page }) => {
+test("이 기능이 막 생긴 사용자(seasonSeen 없음)는 옛 시즌 마무리가 안 뜸 — 로드 시 '바로 전 시즌'으로 채워짐", async ({ page }) => {
   await page.addInitScript((data) => {
     localStorage.setItem("track_mvp_v1", JSON.stringify({
       seeded: false, name: "러너", goal: 25, submitted: {},
@@ -89,4 +89,16 @@ test("이 기능이 막 생긴 사용자(seasonSeen 없음)는 옛 시즌 마무
   }, { date: prevSeasonMidISO() });
   await page.goto("/#tier");
   await expect(page.locator(".season-finale")).toHaveCount(0);
+});
+
+test("티어 탭이 아니라 홈으로 앱을 열어도 마무리 화면이 뜸", async ({ page }) => {
+  await page.addInitScript((data) => {
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      runs: [{ id: "1", date: data.date, course: "", km: 5, sec: 1500, hr: "", note: "" }],
+      races: [], tierGender: "m", tierBirthYear: 1995, seasonSeen: data.seen,
+    }));
+  }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
+  await page.goto("/#home");
+  await expect(page.locator(".season-finale")).toBeVisible();
 });

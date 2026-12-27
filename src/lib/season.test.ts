@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Run } from "./tier";
 import {
-  allSeasonsWithRuns, currentSeasonKey, seasonFinaleDue, seasonKeyOf, seasonKeyStr, seasonLabel, seasonRange,
+  allSeasonsWithRuns, previousSeasonKey, seasonFinaleDue, seasonKeyOf, seasonKeyStr, seasonLabel, seasonRange,
 } from "./season";
 
 /* tierScoreOf는 실제 시계로 "오늘보다 뒤" 기록을 거릅니다(점수 계산은 바꾸지 않으므로 그대로 둠) —
@@ -103,10 +103,24 @@ describe("seasonFinaleDue — 마무리 화면 대상 판정", () => {
     expect(due!.key).toBe("2026-1"); // 2025-1, 2025-3도 끝났지만 가장 최근 것만
   });
 
-  it("이 기능이 처음 들어간 날 — seasonSeen을 그날의 현재 시즌으로 두면 옛 시즌 마무리가 안 뜸", () => {
+  it("이 기능이 처음 들어간 날 — seasonSeen을 그날의 '바로 전 시즌'으로 두면 옛 시즌 마무리가 안 뜸", () => {
     const runs = [run("a", "2025-01-10"), run("b", "2025-07-10")]; // 옛 시즌들
     const seasons = allSeasonsWithRuns(runs, "m", 1995, "2026-01-05");
-    const migratedSeen = currentSeasonKey("2026-01-05");
-    expect(seasonFinaleDue(seasons, `${migratedSeen.year}-${migratedSeen.num}`)).toBeNull();
+    const migratedSeen = previousSeasonKey("2026-01-05"); // "지금 시즌"이 아니라 그 바로 전 시즌
+    expect(seasonFinaleDue(seasons, seasonKeyStr(migratedSeen))).toBeNull();
+  });
+
+  it("마이그레이션 기본값을 '지금 시즌'으로 두면 그 시즌이 끝나도 마무리가 영영 안 뜸(검수에서 발견한 버그) — '바로 전 시즌'이면 정상적으로 뜸", () => {
+    const oldRuns = [run("a", "2025-01-10"), run("b", "2025-07-10")];
+    // 2026-01-05에 이 기능을 처음 켰을 때 진행 중이던 시즌(2026-1)에 나중에 기록을 넣음
+    const runsWithCurrentSeason = [...oldRuns, run("c", "2026-02-01")];
+    const laterAsOf = "2026-04-05"; // 2026-1이 끝난 뒤
+
+    const buggyDefault = seasonKeyStr(seasonKeyOf("2026-01-05")); // 옛 버그: "지금 시즌"을 기본값으로 씀
+    const fixedDefault = seasonKeyStr(previousSeasonKey("2026-01-05")); // 수정: "바로 전 시즌"
+
+    const seasons = allSeasonsWithRuns(runsWithCurrentSeason, "m", 1995, laterAsOf);
+    expect(seasonFinaleDue(seasons, buggyDefault)).toBeNull(); // 버그 재현: 영영 안 뜸
+    expect(seasonFinaleDue(seasons, fixedDefault)?.key).toBe("2026-1"); // 수정 후: 정상적으로 뜸
   });
 });

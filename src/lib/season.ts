@@ -41,6 +41,15 @@ function isoOf(d: Date): string {
 export function currentSeasonKey(todayStr: string): SeasonKey {
   return seasonKeyOf(todayStr);
 }
+/* 지금 시즌의 바로 전 시즌 — seasonSeen 마이그레이션 기본값으로 씁니다. "지금 시즌"을 기본값으로
+   쓰면 지금 진행 중인 시즌을 이미 본 것으로 쳐서, 그 시즌이 끝나도 마무리 화면이 영영 안 뜨는
+   버그가 생깁니다(검수에서 발견). */
+export function previousSeasonKey(todayStr: string): SeasonKey {
+  const cur = currentSeasonKey(todayStr);
+  let num = cur.num - 1, year = cur.year;
+  if (num < 1) { num = 4; year -= 1; }
+  return { year, num: num as 1 | 2 | 3 | 4 };
+}
 
 /* 기록이 하나라도 있는 시즌만, 오래된 순으로. 점수 계산(tierScoreOf)은 그대로 두고
    매번 runs에서 다시 계산하는 순수 함수라 결과를 저장하지 않습니다. 미래 날짜(asOf보다

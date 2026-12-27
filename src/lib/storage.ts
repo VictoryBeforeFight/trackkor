@@ -1,5 +1,5 @@
 import { todayISO } from "./date";
-import { currentSeasonKey, seasonKeyStr } from "./season";
+import { previousSeasonKey, seasonKeyStr } from "./season";
 import type { Run } from "./tier";
 
 export const KEY = "track_mvp_v1";
@@ -74,9 +74,14 @@ export function loadStorage(): AppStorage {
     S = merge(seed(), { name: S.name, goal: S.goal, goalSet: S.goalSet });
     saveStorage(S);
   }
-  // 이 기능이 생기기 전부터 쓰던(또는 예전 내보내기를 불러온) 사용자는 "지금 시즌"을 확인한
-  // 것으로 쳐서, 이미 끝난 옛 시즌의 마무리 화면이 갑자기 뜨지 않게 합니다.
-  if (!S.seasonSeen) S.seasonSeen = seasonKeyStr(currentSeasonKey(todayISO()));
+  // 이 기능이 생기기 전부터 쓰던(또는 예전 내보내기를 불러온) 사용자는 "지금 시즌의 바로 전
+  // 시즌"을 확인한 것으로 쳐서, 더 옛 시즌의 마무리 화면은 갑자기 뜨지 않으면서도 지금 진행 중인
+  // 시즌이 끝났을 때는 마무리가 뜨게 합니다("지금 시즌"을 기본값으로 쓰면 그 시즌 마무리를
+  // 영영 못 보는 버그가 생김). 다음에 또 새로 계산되지 않도록 그 자리에서 저장해 둡니다.
+  if (!S.seasonSeen) {
+    S.seasonSeen = seasonKeyStr(previousSeasonKey(todayISO()));
+    saveStorage(S);
+  }
   return S;
 }
 
