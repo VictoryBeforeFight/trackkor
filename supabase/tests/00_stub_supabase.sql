@@ -53,6 +53,12 @@ end $$;
 grant usage on schema public, auth to anon, authenticated;
 grant all on schema public to postgres;
 
+-- 운영 DB는 public 스키마에 새로 만들어지는 함수에 anon/authenticated 실행권한을 기본으로
+-- 줍니다(pg_default_acl에서 확인됨). 이 줄이 없으면 "모든 함수를 revoke한 뒤 필요한 역할에만
+-- grant" 같은 검증이 로컬에서는 의미가 없어집니다 — 마이그레이션의 revoke가 실제로 뭔가를
+-- 막는지 테스트하려면 이 기본값부터 운영과 똑같이 맞춰야 합니다.
+alter default privileges in schema public grant execute on functions to anon, authenticated;
+
 -- 운영 스키마에서 crews/crew_members가 참조하는 최소한의 profiles (+ 그 자리표시용 courses/records는
 -- 크루 테스트에는 필요 없어서 생략합니다).
 create table public.profiles (
@@ -68,6 +74,23 @@ create policy profiles_update on public.profiles for update using (auth.uid() = 
 grant select, insert, update on public.profiles to authenticated;
 grant select on public.profiles to anon;
 
+-- records: 크루와는 무관하지만, 9절의 "익명 사용자는 랭킹에 못 올린다" restrictive 정책이
+-- 실제 운영 테이블과 같은 이름/정책 구조에 더해지는지 로컬에서 확인하려고 최소한만 흉내냅니다.
+-- 실제 컬럼(course_id, normalized_s 등)은 이 테스트에 필요 없어 생략합니다.
+create table public.records (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  distance_m numeric not null default 5000,
+  duration_s int not null default 1500,
+  created_at timestamptz not null default now()
+);
+alter table public.records enable row level security;
+create policy records_read on public.records for select using (true);
+create policy records_insert on public.records for insert with check (auth.uid() = user_id);
+create policy records_update on public.records for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update on public.records to authenticated;
+grant select on public.records to anon;
+
 -- 테스트 헬퍼: 가짜 로그인 사용자를 만들고, 그 사람인 척 세션을 맞춥니다.
 create or replace function test_make_user(p_email text, p_nickname text, p_anonymous boolean default false)
 returns uuid
@@ -78,6 +101,21 @@ declare v_id uuid;
 begin
   insert into auth.users (email, is_anonymous) values (p_email, p_anonymous) returning id into v_id;
   insert into public.profiles (id, nickname) values (v_id, p_nickname);
+  return v_id;
+end;
+$$;
+
+-- profiles 행 없이 auth.users만 만듭니다 — "아직 닉네임을 정하지 않은 신규(익명 포함)
+-- 사용자"를 흉내낼 때 씁니다. crew_create/crew_join이 그 자리에서 프로필을 만드는지
+-- 확인하려면 이 헬퍼로 시작해야 합니다.
+create or replace function test_make_authuser(p_email text, p_anonymous boolean default false)
+returns uuid
+language plpgsql
+security definer
+as $$
+declare v_id uuid;
+begin
+  insert into auth.users (email, is_anonymous) values (p_email, p_anonymous) returning id into v_id;
   return v_id;
 end;
 $$;
@@ -105,5 +143,50 @@ end;
 $$;
 
 grant execute on function test_make_user(text, text, boolean) to anon, authenticated;
+grant execute on function test_make_authuser(text, boolean) to anon, authenticated;
 grant execute on function test_act_as(uuid, boolean) to anon, authenticated;
 grant execute on function test_act_as_anon() to anon, authenticated;
+
+-- 테스트 전용 단언 헬퍼 — security definer가 아닙니다(일부러): 호출한 역할 그대로
+-- EXECUTE가 돌아야 RLS/권한이 실제로 평가됩니다. 기대와 다르면 예외를 던져서
+-- ON_ERROR_STOP과 함께 스크립트 전체가 비정상 종료(exit 1)하게 만듭니다.
+create or replace function test_expect_error(p_label text, p_expected text, p_sql text)
+returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    if sqlerrm = p_expected then
+      raise notice 'PASS - %: 기대한 대로 "%" 에러', p_label, p_expected;
+      return;
+    else
+      raise exception 'FAIL - %: 기대한 에러 "%", 실제 에러 "%"', p_label, p_expected, sqlerrm;
+    end if;
+  end;
+  raise exception 'FAIL - %: 에러가 나야 하는데 성공함(기대했던 에러: "%")', p_label, p_expected;
+end;
+$$;
+
+create or replace function test_expect_ok(p_label text, p_sql text)
+returns void language plpgsql as $$
+begin
+  execute p_sql;
+  raise notice 'PASS - %: 성공함', p_label;
+exception when others then
+  raise exception 'FAIL - %: 성공해야 하는데 에러 "%"', p_label, sqlerrm;
+end;
+$$;
+
+create or replace function test_expect_value(p_label text, p_expected text, p_actual text)
+returns void language plpgsql as $$
+begin
+  if p_expected is distinct from p_actual then
+    raise exception 'FAIL - %: 기대값 "%", 실제값 "%"', p_label, p_expected, p_actual;
+  end if;
+  raise notice 'PASS - %: %', p_label, p_actual;
+end;
+$$;
+
+grant execute on function test_expect_error(text, text, text) to anon, authenticated;
+grant execute on function test_expect_ok(text, text) to anon, authenticated;
+grant execute on function test_expect_value(text, text, text) to anon, authenticated;

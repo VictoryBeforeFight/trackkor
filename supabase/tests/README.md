@@ -24,22 +24,26 @@ psql -h /tmp/pgtest/sock -p 5544 -U postgres -d crewtest -v ON_ERROR_STOP=1 -f s
 ## 2. 권한/RLS 테스트
 
 ```bash
-psql -h /tmp/pgtest/sock -p 5544 -U postgres -d crewtest -f supabase/tests/01_permission_tests.sql
+psql -h /tmp/pgtest/sock -p 5544 -U postgres -d crewtest -v ON_ERROR_STOP=1 -f supabase/tests/01_permission_tests.sql
 ```
 
-일부 줄은 **일부러** 에러를 냅니다(막히는지 확인하는 것). 각 `\echo` 라벨을 보고, "일부러
-낸다"고 적히지 않은 줄에서 난 `ERROR`만 진짜 문제입니다. 끝까지 읽어서 확인하세요.
+(v2부터) 눈으로 맞춰보는 스크립트가 아닙니다 — 기대와 실제가 다르면 그 자리에서 예외를
+던지고, `ON_ERROR_STOP=1`과 함께 psql이 비정상 종료(exit code ≠ 0)합니다. 마지막 줄이
+`=== 모두 통과 ===`이고 종료 코드가 0이면 정상입니다.
 
-## 3. 동시성 테스트
+## 3. 동시성 테스트 (+ 롤백/재적용 검증 포함)
 
 ```bash
 PGHOST=/tmp/pgtest/sock PGPORT=5544 PGDATABASE=crewtest bash supabase/tests/02_concurrency_tests.sh
 ```
 
-마지막 줄이 `=== 모두 통과 ===`인지 확인하세요. `FAIL`이 나오면 그 줄 위에 무엇이
-기대와 달랐는지 같이 출력됩니다.
+마지막 줄이 `=== 모두 통과 ===`이고 종료 코드가 0인지 확인하세요(`echo $?`). `FAIL`이
+나오면 그 줄 위에 무엇이 기대와 달랐는지 같이 출력됩니다. 이 스크립트는 끝에서 롤백을
+실제로 실행해 `records`가 원래 정책(익명도 가능)으로 돌아가는지 확인한 뒤, 마이그레이션을
+다시 적용해 재적용이 깨끗한지까지 확인합니다 — 그래서 이 스크립트를 실행하고 나면 DB에는
+마이그레이션이 다시 적용된 상태로 남습니다.
 
-## 4. 되돌리기 확인(선택)
+## 4. 되돌리기만 단독으로 확인하고 싶을 때(선택)
 
 ```bash
 psql -h /tmp/pgtest/sock -p 5544 -U postgres -d crewtest -v ON_ERROR_STOP=1 -f supabase/migrations/20261227_crew_schema_rollback.sql

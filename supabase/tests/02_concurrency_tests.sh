@@ -21,11 +21,13 @@ as_user_sql() {
 
 # set role/test_act_as를 같은 세션에서 묶어 실행하면 -t -A라도 각 statement의 결과가 줄줄이
 # 다 나옵니다(SET, 그리고 test_act_as의 빈 결과까지). 값을 변수에 담아 쓸 때는 항상 마지막
-# 줄만 취합니다 — crew_create는 그 마지막 줄의 결과만 쓰면 되므로(.id 하나만 뽑는 건 함수가
-# 두 번 불리는 문제가 없음 — 01_permission_tests.sql 주석 참고) 안전합니다.
+# 줄만 취합니다. crew_create(이름, 닉네임)은 이제 table(id,name,invite_token)을 돌려주는
+# SRF라 FROM절에서 "select id from crew_create(...)" 형태로만 정확히 한 번 평가됩니다
+# (select (crew_create(...)).id 처럼 필드로 풀어쓰면 안 됨 — 01_permission_tests.sql 주석 참고).
+# 닉네임 인자는 여기서 쓰는 사용자들이 전부 test_make_user로 이미 프로필이 있어 사실상 무시됨.
 create_crew_as() {
-  local user_id="$1"; local name="$2"
-  $PSQL -t -A -c "set role authenticated; select test_act_as('${user_id}'::uuid); select (crew_create('${name}')).id;" | tail -1
+  local user_id="$1"; local name="$2"; local nick="${3:-무시됨}"
+  $PSQL -t -A -c "set role authenticated; select test_act_as('${user_id}'::uuid); select id from crew_create('${name}', '${nick}');" | tail -1
 }
 
 echo "=== [기준 8] 49명 크루에 동시에 2명이 더 들어오려 하면 정확히 50명에서 멈춰야 함 ==="
@@ -135,6 +137,29 @@ if [ "$NEW_LEADER12B" = "$MEMBER12B" ] && [ "$MEMBER_COUNT12B" = "1" ]; then
   pass "크루장 계정을 지워도 크루는 남고, 남은 멤버가 자동으로 새 크루장이 됨"
 else
   fail "계정 삭제 후 리더=${NEW_LEADER12B}(기대 ${MEMBER12B}), 남은 인원=${MEMBER_COUNT12B}(기대 1)"
+fi
+
+echo ""
+echo "=== [검수: 롤백] 롤백하면 records가 원래(익명도 가능) 정책으로 돌아가고, 재적용도 깨끗해야 함 ==="
+# records.user_id가 profiles를 FK로 참조하므로, 프로필이 있는 사용자로 확인합니다
+# (익명이어도 크루에 한 번이라도 참여하면 프로필이 생기므로 현실적인 상태입니다).
+ROLLBACK_USER=$(sql "select test_make_user('rollback-anon@example.invalid', '롤백테스트', true);")
+MIG_DIR="$(cd "$(dirname "$0")/../migrations" && pwd)"
+if $PSQL -v ON_ERROR_STOP=1 -f "${MIG_DIR}/20261227_crew_schema_rollback.sql" > /tmp/pgtest/rollback.log 2>&1; then
+  as_user_sql "$ROLLBACK_USER" "insert into records (user_id) values ('${ROLLBACK_USER}'::uuid);" > /tmp/pgtest/rollback_insert.out 2>&1
+  ROLLBACK_INSERT_COUNT=$(sql "select count(*) from records where user_id = '${ROLLBACK_USER}'::uuid;")
+  if [ "$ROLLBACK_INSERT_COUNT" = "1" ]; then
+    pass "롤백 후 records의 익명 차단 정책이 사라져 원래 동작(가능)으로 돌아감"
+  else
+    fail "롤백 후에도 익명 insert가 막혀 있음 — 원래 정책으로 안 돌아감: $(cat /tmp/pgtest/rollback_insert.out)"
+  fi
+  if $PSQL -v ON_ERROR_STOP=1 -f "${MIG_DIR}/20261227_crew_schema.sql" > /tmp/pgtest/reapply.log 2>&1; then
+    pass "롤백 후 마이그레이션 재적용 성공"
+  else
+    fail "롤백 후 마이그레이션 재적용 실패 — /tmp/pgtest/reapply.log 확인"
+  fi
+else
+  fail "롤백 스크립트 자체가 에러로 끝남 — /tmp/pgtest/rollback.log 확인"
 fi
 
 echo ""
