@@ -8,6 +8,17 @@ import {
   loadCourses as sbLoadCourses, loadMe as sbLoadMe, consumeHash, signOut as sbSignOut, registerAuthPersist,
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
+import { ensureCrewDemoReady, isAnonymousSession, isDemoAuthState } from "../lib/crewClient";
+import { isLoggedOut } from "../lib/screenStates";
+
+/** 가짜(검수용) 익명 세션은 진짜 로그인 저장 자리(track_auth_v1)에 저장하면 안 됩니다 —
+ * 저장하면 새로고침 때 loadMe/ensureToken이 그 가짜 토큰으로 운영 서버에 요청을 보내고,
+ * 검수하는 사람의 진짜 로그인도 지워집니다(검수 피드백). isDemoAuthState 판단 자체는
+ * crewClient.ts에 있습니다(단위 테스트 가능하게). 그래서 이런 세션은 메모리(React
+ * state)에만 두고 saveAuth를 건너뜁니다 — 새로고침하면 사라지는 게 맞는 동작입니다. */
+function saveAuthUnlessDemo(a: AuthState): void {
+  if (!isDemoAuthState(a)) saveAuth(a);
+}
 
 export function uid(): string {
   return "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -122,7 +133,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const mutateA = useCallback((fn: (a: AuthState) => AuthState) => {
     setA((prev) => {
       const next = fn(prev);
-      saveAuth(next);
+      saveAuthUnlessDemo(next);
       return next;
     });
   }, []);
@@ -131,9 +142,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // 이게 없으면 submitRecord/createProfile/crew RPC가 갱신해 받은 새 토큰이 메모리에서만
   // 쓰이고 사라져서, 다음 요청이 또 옛(이미 써버린) refresh 토큰으로 갱신을 시도하게 됩니다.
   useEffect(() => {
-    registerAuthPersist((next) => mutateA(() => next));
-    return () => registerAuthPersist(null);
+    return registerAuthPersist((oldRefresh, next) => {
+      mutateA((cur) => {
+        // 지금 저장된 세션이 이 갱신을 보낸 그 세션이 아니면(그사이 로그아웃했거나 다른
+        // 계정으로 로그인했거나, 다른 계정을 갱신한 결과면) 버립니다 — 검수 피드백:
+        // 안 그러면 갱신 결과가 지금 로그인을 통째로 덮어씁니다. token/refresh/exp/uid만
+        // 바꾸고 nick/pending/flash 등은 지금 상태를 그대로 둡니다.
+        if (cur.refresh !== oldRefresh) return cur;
+        return { ...cur, token: next.token, refresh: next.refresh, exp: next.exp, uid: next.uid };
+      });
+    });
   }, [mutateA]);
+
+  // 크루 기능 검수/시험용(?crewDemo=/?crewFault=/?crewNick=) — 가짜 서버 상태를 맞추고,
+  // "이미 닉네임을 정한 사람" 상태는 주소만으로 열어볼 수 있어야 하므로 A.nick에 반영합니다.
+  // setA만 쓰고 saveAuth/mutateA는 쓰지 않습니다 — 가짜 세션 값이라 진짜 로그인 저장 자리
+  // (track_auth_v1)에 남기면 안 됩니다(검수 피드백).
+  useEffect(() => {
+    const { forcedNick } = ensureCrewDemoReady();
+    if (forcedNick != null) setA((a) => ({ ...a, nick: forcedNick }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openSheet = useCallback((s: SheetState) => setSheet(s), []);
   const closeSheet = useCallback(() => {
@@ -264,8 +293,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // setA의 업데이터 안에서 setSheet를 부르면, React가 업데이터를 아직 안 돌렸을 때
         // 다음 줄이 옛 상태를 보는 경쟁이 생길 수 있어 — aRef로 최신 A를 밖에서 먼저 읽고 판단합니다.
         const curA = aRef.current;
-        if (!curA.token) { const next = { ...curA, pending: id }; setA(next); saveAuth(next); setSheet({ type: "auth" }); return; }
-        if (!curA.nick) { const next = { ...curA, pending: id }; setA(next); saveAuth(next); setSheet({ type: "nick" }); return; }
+        // 익명(크루용 임시 계정)도 로그아웃과 똑같이 로그인 시트부터 보여줍니다 — 서버가
+        // 막아서 "권한이 없어요"만 보고 끝나는 제출 시트를 먼저 열면 안 됩니다(검수 피드백).
+        if (isLoggedOut(curA.token, isAnonymousSession(curA))) { const next = { ...curA, pending: id }; setA(next); saveAuthUnlessDemo(next); setSheet({ type: "auth" }); return; }
+        if (!curA.nick) { const next = { ...curA, pending: id }; setA(next); saveAuthUnlessDemo(next); setSheet({ type: "nick" }); return; }
         setSheet({ type: "submit", id });
       });
     },

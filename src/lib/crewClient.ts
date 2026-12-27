@@ -22,6 +22,7 @@ import {
   crewRename as realCrewRename,
   crewSetTier as realCrewSetTier,
   getCrewDemoFault,
+  getCrewDemoNick,
   getCrewDemoScenario,
   isAnonymousSession,
   isCrewFeatureOn,
@@ -72,11 +73,28 @@ function useReal(): boolean {
   return crewBackendMode() === "real";
 }
 
+/** 가짜(검수용) 익명 세션인지 — 실제 서버가 준비되기 전(crewBackendMode가 "real"이 아닐
+ * 때)의 익명 세션은 전부 crewFake.ts가 만든 테스트용입니다. 이건 진짜 로그인 저장 자리
+ * (track_auth_v1)에 저장하면 안 됩니다 — 저장하면 새로고침 때 loadMe/ensureToken이 그
+ * 가짜 토큰으로 운영 서버에 요청을 보내고, 검수하는 사람의 진짜 로그인도 지워집니다
+ * (검수 피드백). AppContext가 saveAuth 직전에 이 값을 확인해서 건너뜁니다 — 새로고침하면
+ * 사라지는 게 맞는 동작입니다(실제 서버가 준비된 뒤의 진짜 익명 계정은 crewBackendMode()가
+ * "real"이라 이 함수가 false를 돌려주고, 평소대로 저장됩니다). */
+export function isDemoAuthState(A: AuthState): boolean {
+  return crewBackendMode() !== "real" && isAnonymousSession(A);
+}
+
 let demoInited = false;
-/** demo 모드에서 ?crewDemo=/?crewFault=를 가짜 서버에 반영 — AppContext 부팅 때 한 번 부르면
- * 됨. real 모드면 아무것도 안 함. */
-export function ensureCrewDemoReady(): void {
-  if (useReal()) return;
+/** demo 모드에서 ?crewDemo=/?crewFault=를 가짜 서버에 반영 — AppContext 부팅 때 한 번
+ * 부르면 됨. real 모드면 아무것도 안 하고 forcedNick도 항상 null.
+ *
+ * forcedNick: ?crewNick=<값>이 있으면 그 값을 돌려줍니다 — "이미 닉네임을 정한 사람" 상태를
+ * 주소만으로 열어볼 수 있어야 한다는 검수 피드백 때문입니다. 이 값을 AuthState.nick에 반영하는
+ * 건 AppContext의 몫이고(크루 화면이 A.nick을 보고 판단하므로), 그때도 saveAuth로 저장하면
+ * 안 됩니다 — 가짜 세션이라 진짜 로그인 저장 자리를 건드리면 안 됩니다(검수 피드백 5번과 같은
+ * 이유). */
+export function ensureCrewDemoReady(): { forcedNick: string | null } {
+  if (useReal()) return { forcedNick: null };
   const scenario = getCrewDemoScenario() as CrewDemoScenario | null;
   if (scenario) {
     resetCrewFake(scenario);
@@ -85,6 +103,7 @@ export function ensureCrewDemoReady(): void {
   }
   demoInited = true;
   setCrewFakeFault(getCrewDemoFault());
+  return { forcedNick: getCrewDemoNick() };
 }
 
 export function crewPreview(inviteToken: string): Promise<CrewPreview | null> {

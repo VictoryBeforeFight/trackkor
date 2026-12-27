@@ -17,9 +17,12 @@ export function decideTierViewState(
   return "normal";
 }
 
-/** 익명 로그인은 "메일로 로그인"이 아니라 크루에 들어가려고만 임시로 받은 계정이라, 코스
- * 랭킹 화면(내 기록 올리기 CTA·설정의 계정 표시)에서는 그냥 로그아웃 상태처럼 보여야 합니다. */
-export function isLoggedOutForRanking(token: string | undefined, isAnonymous: boolean): boolean {
+/** 익명 로그인은 "메일로 로그인"이 아니라 크루에 들어가려고만 임시로 받은 계정이라, 화면
+ * 어디서든(코스 랭킹의 CTA·계정 표시, 내 정보의 로그인 행, 기록 제출 시작) 그냥 로그아웃
+ * 상태처럼 보여야 합니다 — "로그인했는지" 판단은 반드시 이 함수 하나로 모으고, 화면에서
+ * A.token을 직접 보고 판단하지 않습니다(검수 피드백: Me.tsx·startSubmit에 A.token 직접
+ * 체크가 남아 있어서 익명 사용자가 로그인한 것처럼 보이는 문제가 있었음). */
+export function isLoggedOut(token: string | undefined, isAnonymous: boolean): boolean {
   return !token || isAnonymous;
 }
 

@@ -9,6 +9,7 @@ import {
   crewPreview,
   crewRename,
   getCrewDemoFault,
+  getCrewDemoNick,
   getCrewDemoScenario,
   isAnonymousSession,
   isCrewFeatureOn,
@@ -247,6 +248,32 @@ describe("getCrewDemoFault", () => {
     expect(getCrewDemoFault()).toBeNull();
     (globalThis as any).location = { search: "" };
     expect(getCrewDemoFault()).toBeNull();
+  });
+  it("server/offline_after_first도 인식(검수 피드백 7번)", () => {
+    (globalThis as any).location = { search: "?crewFault=server" };
+    expect(getCrewDemoFault()).toBe("server");
+    (globalThis as any).location = { search: "?crewFault=offline_after_first" };
+    expect(getCrewDemoFault()).toBe("offline_after_first");
+  });
+});
+
+describe("getCrewDemoNick", () => {
+  const realLocation = (globalThis as any).location;
+  beforeEach(() => localStorage.setItem(CREW_FEATURE_KEY, "1"));
+  afterEach(() => {
+    (globalThis as any).location = realLocation;
+    localStorage.clear();
+  });
+  it("track_crew_on 꺼져 있으면 null", () => {
+    localStorage.clear();
+    (globalThis as any).location = { search: "?crewNick=기존닉" };
+    expect(getCrewDemoNick()).toBeNull();
+  });
+  it("값을 그대로 돌려줌, 없으면 null", () => {
+    (globalThis as any).location = { search: "?crewNick=기존닉" };
+    expect(getCrewDemoNick()).toBe("기존닉");
+    (globalThis as any).location = { search: "" };
+    expect(getCrewDemoNick()).toBeNull();
   });
 });
 

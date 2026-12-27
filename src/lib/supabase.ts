@@ -84,14 +84,31 @@ export function signOut(): AuthState {
   return {};
 }
 
-/** 갱신된 세션(새 access/refresh 토큰)이 나올 때마다 한 번 불립니다 — AppContext가 부팅 때
- * 등록해서, ensureToken이 백그라운드에서 갱신한 토큰도 화면 상태/저장소에 바로 반영되게 합니다.
- * 이게 없으면(갱신 호출부가 반환값을 따로 챙기지 않으면) Supabase의 refresh 토큰은 한 번만
- * 쓸 수 있어서, 새 토큰을 저장 안 한 채 다음 요청이 옛 토큰으로 다시 갱신을 시도하다 세션
- * 전체가 끝납니다(특히 되돌릴 계정이 없는 익명 로그인에서 치명적). */
-let authPersist: ((a: AuthState) => void) | null = null;
-export function registerAuthPersist(fn: ((a: AuthState) => void) | null): void {
-  authPersist = fn;
+/** 갱신된 세션(새 access/refresh 토큰)이 나올 때마다, "갱신을 요청했던 옛 refresh 토큰"과
+ * 함께 불립니다 — AppContext가 부팅 때 등록해서, ensureToken이 백그라운드에서 갱신한
+ * 토큰도 화면 상태/저장소에 바로 반영되게 합니다. 이게 없으면(갱신 호출부가 반환값을 따로
+ * 챙기지 않으면) Supabase의 refresh 토큰은 한 번만 쓸 수 있어서, 새 토큰을 저장 안 한 채
+ * 다음 요청이 옛 토큰으로 다시 갱신을 시도하다 세션 전체가 끝납니다(특히 되돌릴 계정이 없는
+ * 익명 로그인에서 치명적).
+ *
+ * 옛 refresh 토큰을 같이 넘기는 이유: 등록한 쪽(AppContext)이 "지금 저장된 세션이 정말 이
+ * 갱신을 보낸 그 세션인지"를 직접 비교해서, 다르면 버리게 하기 위해서입니다 — 안 그러면
+ * (검수 피드백) 갱신을 기다리는 동안 로그아웃했거나 다른 계정으로 로그인했을 때 그 결과가
+ * 지금 로그인을 덮어씁니다. 리스너를 여러 개 등록할 수 있는 것도 같은 이유 — 나중에
+ * "로그아웃하지 않고 보관해 둔 옛 세션"(예: 메일 로그인 직전의 익명 세션)이 생기면, 그
+ * 보관 자리를 갱신하는 리스너를 따로 등록해서 "지금 로그인" 자리와 서로 덮어쓰지 않게
+ * 할 수 있습니다. */
+export type AuthPersistListener = (oldRefresh: string, next: AuthState) => void;
+const authPersistListeners = new Set<AuthPersistListener>();
+/** 등록 해제 함수를 돌려줍니다 — React effect의 cleanup으로 그대로 쓰면 됩니다. */
+export function registerAuthPersist(fn: AuthPersistListener): () => void {
+  authPersistListeners.add(fn);
+  return () => {
+    authPersistListeners.delete(fn);
+  };
+}
+function notifyAuthPersist(oldRefresh: string, next: AuthState): void {
+  authPersistListeners.forEach((fn) => fn(oldRefresh, next));
 }
 
 export type EnsureTokenReason = "no_session" | "invalid" | "offline" | "rate_limited" | "server";
@@ -100,16 +117,24 @@ export interface EnsureTokenResult {
   A: AuthState;
   reason?: EnsureTokenReason;
 }
-// 동시에 여러 곳(예: crewGet + submitRecord)에서 부르면 갱신은 한 번만 보내고 그 결과를
-// 같이 씁니다 — refresh 토큰은 한 번만 쓸 수 있어서, 따로따로 보내면 뒤에 보낸 쪽이 실패해요.
-let refreshing: Promise<EnsureTokenResult> | null = null;
+// 동시에 여러 곳(예: crewGet + submitRecord)에서 "같은 계정"을 갱신하면 그 계정 몫의 갱신은
+// 한 번만 보내고 결과를 같이 씁니다 — refresh 토큰은 한 번만 쓸 수 있어서, 따로따로 보내면
+// 뒤에 보낸 쪽이 실패해요. refresh 토큰별로 묶어서, 서로 다른 계정(예: 익명 세션과 메일
+// 세션)을 동시에 갱신해도 섞이지 않게 합니다(검수 피드백: 예전엔 변수 하나라 섞였음).
+const refreshing = new Map<string, Promise<EnsureTokenResult>>();
+// 한 번 갱신해서 이미 새 세션을 받은 refresh 토큰은 여기 남겨 둡니다 — 화면이 아직 다시
+// 그려지기 전이라 "같은(옛) A 객체"로 또 ensureToken을 부르는 경우(검수 피드백: crew_create
+// → crew_set_tier → crew_get처럼 연달아 부르는 경우), 이미 죽은 옛 토큰으로 또 갱신을
+// 시도하지 않고 이미 받아 둔 새 세션을 그대로 돌려줍니다.
+const consumedRefresh = new Map<string, EnsureTokenResult>();
 async function refreshToken(A: AuthState): Promise<EnsureTokenResult> {
+  const oldRefresh = A.refresh!;
   let res: Response;
   try {
     res = await fetch(sbUrl("/auth/v1/token?grant_type=refresh_token"), {
       method: "POST",
       headers: { apikey: SB_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: A.refresh }),
+      body: JSON.stringify({ refresh_token: oldRefresh }),
     });
   } catch {
     // 네트워크 자체가 끊긴 경우 — 서버가 뭐라고 답했는지 모르니 세션은 그대로 두고
@@ -117,24 +142,37 @@ async function refreshToken(A: AuthState): Promise<EnsureTokenResult> {
     return { ok: false, A, reason: "offline" };
   }
   if (res.status === 429) return { ok: false, A, reason: "rate_limited" };
-  if (res.status >= 500) return { ok: false, A, reason: "server" };
-  // refresh 토큰 자체가 틀렸다고(invalid_grant 등, 보통 4xx) 서버가 확실히 답했을 때만 로그아웃.
-  if (!res.ok) return { ok: false, A: signOut(), reason: "invalid" };
+  // refresh 토큰 자체가 틀렸다고 서버가 확실히 답했을 때만(400/401/403) 로그아웃. 그 외
+  // 응답(5xx, 그 밖의 알 수 없는 상태코드)은 전부 "서버 쪽 일시적 문제"로 보고 세션을 그대로
+  // 둡니다 — 세션이 끝난 걸로 보는 범위를 좁히라는 검수 피드백.
+  if (res.status === 400 || res.status === 401 || res.status === 403) {
+    return { ok: false, A: signOut(), reason: "invalid" };
+  }
+  if (!res.ok) return { ok: false, A, reason: "server" };
   const j = await res.json().catch(() => null);
-  if (!j || !j.access_token) return { ok: false, A: signOut(), reason: "invalid" };
+  // 200인데 JSON이 아니거나 access_token이 없는 경우(공용 와이파이 로그인 페이지 등) —
+  // 로그아웃이 아니라 "서버 쪽 일시적 문제"로 봅니다.
+  if (!j || !j.access_token) return { ok: false, A, reason: "server" };
   const next = setSession(A, j);
-  authPersist?.(next);
-  return { ok: true, A: next };
+  const result: EnsureTokenResult = { ok: true, A: next };
+  consumedRefresh.set(oldRefresh, result);
+  notifyAuthPersist(oldRefresh, next);
+  return result;
 }
 export function ensureToken(A: AuthState): Promise<EnsureTokenResult> {
   if (!A.token) return Promise.resolve({ ok: false, A, reason: "no_session" });
   if (A.exp && Date.now() < A.exp - 60000) return Promise.resolve({ ok: true, A });
   if (!A.refresh) return Promise.resolve({ ok: false, A: signOut(), reason: "invalid" });
-  if (refreshing) return refreshing;
-  refreshing = refreshToken(A).finally(() => {
-    refreshing = null;
+  const already = consumedRefresh.get(A.refresh);
+  if (already) return Promise.resolve(already);
+  const inflight = refreshing.get(A.refresh);
+  if (inflight) return inflight;
+  const key = A.refresh;
+  const p = refreshToken(A).finally(() => {
+    refreshing.delete(key);
   });
-  return refreshing;
+  refreshing.set(key, p);
+  return p;
 }
 
 /* --- 매직링크 해시 처리 ---

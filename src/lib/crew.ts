@@ -43,15 +43,31 @@ export function getCrewDemoScenario(): string | null {
   }
 }
 
-/** 주소의 ?crewFault=offline|rate_limited|slow — 연결 문제(인터넷 끊김/429/느린 응답)를
- * 가짜 서버에서 흉내내기 위한 설정. 역시 track_crew_on이 켜져 있을 때만 동작합니다. */
-export type CrewDemoFault = "offline" | "rate_limited" | "slow" | null;
+/** 주소의 ?crewFault=offline|rate_limited|server|slow|offline_after_first — 연결 문제를
+ * 가짜 서버에서 흉내내기 위한 설정. 역시 track_crew_on이 켜져 있을 때만 동작합니다.
+ * offline_after_first는 "처음 한 번은 받고 그다음부터 끊김" — "마지막으로 받은 크루 정보"
+ * 띠(받아 둔 데이터 + 지금은 오프라인)를 검수용으로 재현하기 위한 값입니다. */
+export const CREW_DEMO_FAULTS = ["offline", "rate_limited", "server", "slow", "offline_after_first"] as const;
+export type CrewDemoFault = (typeof CREW_DEMO_FAULTS)[number] | null;
 export function getCrewDemoFault(): CrewDemoFault {
   if (!isCrewFeatureOn()) return null;
   try {
     if (typeof location === "undefined") return null;
     const v = new URLSearchParams(location.search).get("crewFault");
-    return v === "offline" || v === "rate_limited" || v === "slow" ? v : null;
+    return (CREW_DEMO_FAULTS as readonly string[]).includes(v || "") ? (v as CrewDemoFault) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 주소의 ?crewNick=<닉네임> — "이미 닉네임을 정한 사람"으로 크루 화면을 열어보기 위한
+ * 값입니다(검수 피드백: 주소만으로 그 상태를 열 수 있어야 함). crewClient.ensureCrewDemoReady가
+ * 이 값을 읽어 AppContext가 A.nick에 반영하게 합니다(가짜 세션이라 저장소에는 안 남음). */
+export function getCrewDemoNick(): string | null {
+  if (!isCrewFeatureOn()) return null;
+  try {
+    if (typeof location === "undefined") return null;
+    return new URLSearchParams(location.search).get("crewNick");
   } catch {
     return null;
   }

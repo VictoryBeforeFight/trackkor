@@ -1,12 +1,12 @@
 import { fmtTime } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
-import { decideRankBanner, isLoggedOutForRanking } from "../lib/screenStates";
+import { decideRankBanner, isLoggedOut } from "../lib/screenStates";
 import { computeTier, TIER_ART } from "../lib/tier";
 import { isAnonymousSession } from "../lib/crewClient";
 import type { AuthState } from "../lib/storage";
 
 function loggedOutForRanking(A: AuthState): boolean {
-  return isLoggedOutForRanking(A.token, isAnonymousSession(A));
+  return isLoggedOut(A.token, isAnonymousSession(A));
 }
 import { useApp } from "../state/AppContext";
 import SeedBanner from "../components/SeedBanner";

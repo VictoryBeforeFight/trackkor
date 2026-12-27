@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CREW_DEMO_SCENARIOS,
+  CREW_FAKE_TAKEN_NICKNAME,
   crewFakeCreate,
   crewFakeDelete,
   crewFakeGet,
@@ -283,5 +284,51 @@ describe("crewFake — crewFakeKick/crewFakeLeave/crewFakeDelete", () => {
     const before = await crewFakeGet(A);
     const t = await crewFakeRegenerateInvite(A, "c");
     expect(t).not.toBe(before!.invite_token);
+  });
+});
+
+describe("crewFake — nickname_taken은 고정 닉네임으로 만들기·참여 둘 다에서 재현 가능(검수 피드백 7번)", () => {
+  it("crewFakeCreate에서도 nickname_taken이 남", async () => {
+    resetCrewFake("none");
+    await expect(crewFakeCreate(A, "새크루", CREW_FAKE_TAKEN_NICKNAME)).rejects.toThrow("nickname_taken");
+  });
+  it("crewFakeJoin에서도 같은 값으로 nickname_taken이 남", async () => {
+    resetCrewFake("invite-preview");
+    const other = peekCrewFakeOther()!;
+    await expect(crewFakeJoin(A, other.invite_token, CREW_FAKE_TAKEN_NICKNAME)).rejects.toThrow("nickname_taken");
+  });
+});
+
+describe("crewFake — fault 보강(검수 피드백 7번: server, offline_after_first)", () => {
+  afterEach(() => setCrewFakeFault(null));
+  it("server 오류를 흉내낼 수 있음", async () => {
+    resetCrewFake("solo-no-tier");
+    setCrewFakeFault("server");
+    await expect(crewFakeGet(A)).rejects.toThrow("server");
+  });
+  it("offline_after_first — 처음 한 번은 평소대로 받고, 그다음부터는 offline", async () => {
+    resetCrewFake("solo-no-tier");
+    setCrewFakeFault("offline_after_first");
+    const first = await crewFakeGet(A); // 첫 호출은 성공 — "마지막으로 받은 크루 정보"가 생김
+    expect(first).not.toBeNull();
+    await expect(crewFakeGet(A)).rejects.toThrow("offline"); // 그다음부터는 끊김
+    await expect(crewFakeGet(A)).rejects.toThrow("offline");
+  });
+  it("resetCrewFake는 offline_after_first 카운트도 같이 초기화함", async () => {
+    resetCrewFake("solo-no-tier");
+    setCrewFakeFault("offline_after_first");
+    await crewFakeGet(A); // 1번째
+    resetCrewFake("solo-no-tier"); // 시나리오를 다시 열면 "처음"부터 다시 셈
+    setCrewFakeFault("offline_after_first");
+    await expect(crewFakeGet(A)).resolves.not.toBeNull(); // 다시 1번째라 성공
+  });
+  it("crewFakeSignInAnonymously도 server/offline_after_first를 따름", async () => {
+    setCrewFakeFault("server");
+    expect(await crewFakeSignInAnonymously()).toEqual({ ok: false, reason: "server" });
+    setCrewFakeFault("offline_after_first");
+    const r1 = await crewFakeSignInAnonymously();
+    expect(r1.ok).toBe(true);
+    const r2 = await crewFakeSignInAnonymously();
+    expect(r2).toEqual({ ok: false, reason: "offline" });
   });
 });

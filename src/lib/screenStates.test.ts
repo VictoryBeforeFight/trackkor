@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { decideTierViewState, decideRankBanner, isLoggedOutForRanking } from "./screenStates";
+import { decideTierViewState, decideRankBanner, isLoggedOut } from "./screenStates";
 import type { Run } from "./tier";
 
 function run(km: number, date: string, sec = km * 300): Run {
@@ -43,14 +43,14 @@ describe("decideRankBanner", () => {
   });
 });
 
-describe("isLoggedOutForRanking — 익명 로그인은 코스 랭킹 화면에선 로그아웃처럼", () => {
+describe("isLoggedOut — 익명 로그인은 코스 랭킹 화면에선 로그아웃처럼", () => {
   it("토큰이 없으면 로그아웃", () => {
-    expect(isLoggedOutForRanking(undefined, false)).toBe(true);
+    expect(isLoggedOut(undefined, false)).toBe(true);
   });
   it("메일로 로그인(토큰 있고 익명 아님)이면 로그인 상태", () => {
-    expect(isLoggedOutForRanking("tok", false)).toBe(false);
+    expect(isLoggedOut("tok", false)).toBe(false);
   });
   it("토큰이 있어도 익명 세션이면 로그아웃처럼 보임", () => {
-    expect(isLoggedOutForRanking("tok", true)).toBe(true);
+    expect(isLoggedOut("tok", true)).toBe(true);
   });
 });

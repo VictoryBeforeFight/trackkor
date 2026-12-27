@@ -5,9 +5,11 @@ import {
   crewBackendMode,
   crewGet,
   ensureCrewDemoReady,
+  isDemoAuthState,
   signInAnonymously,
 } from "./crewClient";
 import { peekCrewFake, resetCrewFake } from "./crewFake";
+import { ensureToken, loadMe } from "./supabase";
 
 function fakeLocalStorage() {
   const m = new Map<string, string>();
@@ -81,5 +83,61 @@ describe("ensureCrewDemoReady", () => {
     ensureCrewDemoReady();
     const s = peekCrewFake();
     expect(s?.members[0].is_leader).toBe(true);
+  });
+  it("?crewNick=값이 있으면 forcedNick으로 돌려줌(검수 피드백 7번 — 주소만으로 '이미 닉네임 있는 사람' 열기)", () => {
+    (globalThis as any).location = { search: "?crewDemo=invite-preview&crewNick=기존닉" };
+    const { forcedNick } = ensureCrewDemoReady();
+    expect(forcedNick).toBe("기존닉");
+  });
+  it("?crewNick=이 없으면 forcedNick은 null", () => {
+    (globalThis as any).location = { search: "?crewDemo=invite-preview" };
+    const { forcedNick } = ensureCrewDemoReady();
+    expect(forcedNick).toBeNull();
+  });
+});
+
+function fakeJwt(payload: object): string {
+  const seg = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${seg({ alg: "none" })}.${seg(payload)}.sig`;
+}
+
+describe("isDemoAuthState — 가짜 익명 세션은 저장하면 안 된다는 판단(검수 피드백 5번)", () => {
+  const realLS = (globalThis as any).localStorage;
+  beforeEach(() => {
+    (globalThis as any).localStorage = fakeLocalStorage();
+  });
+  afterEach(() => {
+    (globalThis as any).localStorage = realLS;
+  });
+  it("demo 모드(CREW_SERVER_READY=false)의 익명 세션은 true", () => {
+    localStorage.setItem(CREW_FEATURE_KEY, "1");
+    expect(crewBackendMode()).toBe("demo");
+    const A = { token: fakeJwt({ sub: "anon-1", is_anonymous: true }), uid: "anon-1" };
+    expect(isDemoAuthState(A)).toBe(true);
+  });
+  it("익명이 아니면(메일 로그인 등) false", () => {
+    localStorage.setItem(CREW_FEATURE_KEY, "1");
+    const A = { token: fakeJwt({ sub: "mail-user-1" }), uid: "mail-user-1" };
+    expect(isDemoAuthState(A)).toBe(false);
+  });
+
+  it("가짜 익명 세션은 저장소에 안 남아서, 다음에 ensureToken/loadMe가 그 세션으로 운영 서버에 요청을 0건 보냄(검수 피드백 5번 테스트 요청)", async () => {
+    localStorage.setItem(CREW_FEATURE_KEY, "1");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const r = await signInAnonymously();
+    expect(r.ok).toBe(true);
+    const fakeA = (r as any).A;
+    expect(isDemoAuthState(fakeA)).toBe(true);
+    // AppContext의 saveAuthUnlessDemo가 하는 일을 그대로 재현: demo면 저장을 건너뜀.
+    if (!isDemoAuthState(fakeA)) localStorage.setItem("track_auth_v1", JSON.stringify(fakeA));
+    expect(localStorage.getItem("track_auth_v1")).toBeNull();
+    // 저장이 안 됐으니, 새로고침 뒤 loadAuth는 빈 상태를 돌려주고 — 그 상태로
+    // ensureToken/loadMe를 불러도 fetch는 한 번도 안 탐(토큰/uid가 없어서 아예 안 나감).
+    const reloaded = JSON.parse(localStorage.getItem("track_auth_v1") || "{}");
+    await ensureToken(reloaded);
+    await loadMe(reloaded);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

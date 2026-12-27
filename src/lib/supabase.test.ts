@@ -22,11 +22,19 @@ describe("jwtClaims/jwtSub", () => {
 });
 
 describe("ensureToken", () => {
-  const expiredA: AuthState = { token: "old", refresh: "r0", exp: Date.now() - 1000, uid: "u1" };
+  // refresh 토큰마다 "이미 갱신했음"을 모듈 안에 기억해 두는 설계(검수 피드백 3번 대응)라서,
+  // 테스트끼리 같은 refresh 값을 쓰면 서로 캐시가 섞입니다 — 테스트마다 새 토큰 값을 씁니다.
+  let seq = 0;
+  function freshExpired(): AuthState {
+    seq += 1;
+    return { token: "old" + seq, refresh: "r0-" + seq, exp: Date.now() - 1000, uid: "u1" };
+  }
+  let unregister: (() => void) | null = null;
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    registerAuthPersist(null);
+    unregister?.();
+    unregister = null;
   });
 
   it("아직 안 만료됐으면 갱신 없이 그대로 ok", async () => {
@@ -44,7 +52,8 @@ describe("ensureToken", () => {
     expect(r.reason).toBe("invalid");
   });
 
-  it("갱신 성공하면 새 토큰을 돌려주고, 등록된 persist 콜백으로도 저장함", async () => {
+  it("갱신 성공하면 새 토큰을 돌려주고, 등록된 persist 콜백에 옛 refresh 토큰과 함께 전달됨", async () => {
+    const expiredA = freshExpired();
     const newToken = fakeJwt({ sub: "u1" });
     vi.stubGlobal(
       "fetch",
@@ -55,7 +64,10 @@ describe("ensureToken", () => {
       }),
     );
     const persisted: AuthState[] = [];
-    registerAuthPersist((a) => persisted.push(a));
+    unregister = registerAuthPersist((oldRefresh, a) => {
+      expect(oldRefresh).toBe(expiredA.refresh);
+      persisted.push(a);
+    });
     const r = await ensureToken(expiredA);
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -67,6 +79,7 @@ describe("ensureToken", () => {
   });
 
   it("동시에 두 번 부르면 갱신 요청은 1번만, 둘 다 같은 새 토큰을 받음", async () => {
+    const expiredA = freshExpired();
     const newToken = fakeJwt({ sub: "u1" });
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -81,6 +94,7 @@ describe("ensureToken", () => {
   });
 
   it("만료된 세션으로 연달아 두 번(순서대로) 부르면 두 번째는 새로 갱신된 토큰으로 또 갱신 시도 — 갱신 요청은 그만큼 다시 나감", async () => {
+    const expiredA = freshExpired();
     const t1 = fakeJwt({ sub: "u1" });
     const fetchMock = vi
       .fn()
@@ -95,40 +109,126 @@ describe("ensureToken", () => {
   });
 
   it("503이면 세션을 그대로 두고 reason=server (로그아웃 아님)", async () => {
+    const expiredA = freshExpired();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
     const r = await ensureToken(expiredA);
     expect(r).toEqual({ ok: false, A: expiredA, reason: "server" });
   });
 
   it("429면 세션을 그대로 두고 reason=rate_limited (로그아웃 아님)", async () => {
+    const expiredA = freshExpired();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429 }));
     const r = await ensureToken(expiredA);
     expect(r).toEqual({ ok: false, A: expiredA, reason: "rate_limited" });
   });
 
   it("네트워크가 끊기면(fetch reject) 세션을 그대로 두고 reason=offline (로그아웃 아님)", async () => {
+    const expiredA = freshExpired();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     const r = await ensureToken(expiredA);
     expect(r).toEqual({ ok: false, A: expiredA, reason: "offline" });
   });
 
-  it("서버가 refresh 토큰이 틀렸다고 확실히 답하면(4xx) 그때만 로그아웃", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 400 }));
+  it("서버가 refresh 토큰이 틀렸다고 확실히 답하면(400/401/403) 그때만 로그아웃", async () => {
+    for (const status of [400, 401, 403]) {
+      const expiredA = freshExpired();
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
+      const r = await ensureToken(expiredA);
+      expect(r.ok).toBe(false);
+      expect(r.reason).toBe("invalid");
+      expect(r.A).toEqual({});
+    }
+  });
+  it("400/401/403이 아닌 다른 응답(예: 404)은 로그아웃시키지 않고 server로 봄", async () => {
+    const expiredA = freshExpired();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }));
     const r = await ensureToken(expiredA);
-    expect(r.ok).toBe(false);
-    expect(r.reason).toBe("invalid");
-    expect(r.A).toEqual({});
+    expect(r).toEqual({ ok: false, A: expiredA, reason: "server" });
+  });
+  it("응답이 200인데 JSON이 아니면(공용 와이파이 로그인 페이지 등) server로 봄 — invalid 아님", async () => {
+    const expiredA = freshExpired();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.reject(new Error("not json")) }));
+    const r = await ensureToken(expiredA);
+    expect(r).toEqual({ ok: false, A: expiredA, reason: "server" });
+  });
+
+  it("같은(옛) A 객체로 연달아 두 번 불러도 갱신 요청은 1번만, 두 번째도 새 세션을 그대로 받음(검수 피드백 3번)", async () => {
+    const expiredA = freshExpired();
+    const newToken = fakeJwt({ sub: "u1" });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ access_token: newToken, refresh_token: "r1", expires_in: 999999 }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const r1 = await ensureToken(expiredA);
+    const r2 = await ensureToken(expiredA); // 화면이 아직 안 바뀐 상태로 또 같은(옛) A를 씀
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(r1.ok && r1.A.token).toBe(newToken);
+    expect(r2.ok && r2.A.token).toBe(newToken);
+  });
+
+  it("서로 다른 두 계정을 동시에 갱신해도 섞이지 않음(검수 피드백 1번 — refresh 토큰별로 묶임)", async () => {
+    const anonA: AuthState = { token: "anon-old", refresh: "anon-r0", exp: Date.now() - 1000, uid: "anon1" };
+    const mailA: AuthState = { token: "mail-old", refresh: "mail-r0", exp: Date.now() - 1000, uid: "mail1" };
+    const anonNewToken = fakeJwt({ sub: "anon1", is_anonymous: true });
+    const mailNewToken = fakeJwt({ sub: "mail1" });
+    const fetchMock = vi.fn((_url: any, init: any) => {
+      const body = JSON.parse(init.body);
+      if (body.refresh_token === "anon-r0") {
+        return Promise.resolve({
+          ok: true, status: 200,
+          json: () => Promise.resolve({ access_token: anonNewToken, refresh_token: "anon-r1", expires_in: 3600 }),
+        });
+      }
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({ access_token: mailNewToken, refresh_token: "mail-r1", expires_in: 3600 }),
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const [ra, rm] = await Promise.all([ensureToken(anonA), ensureToken(mailA)]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(ra.ok && ra.A.uid).toBe("anon1");
+    expect(rm.ok && rm.A.uid).toBe("mail1");
+  });
+
+  it("registerAuthPersist 콜백에 갱신 전(옛) refresh 토큰이 같이 오고, 지금 저장된 게 다른 세션이면 무시할 수 있음(검수 피드백 2번)", async () => {
+    const expiredA = freshExpired();
+    const newToken = fakeJwt({ sub: "u1" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        json: () => Promise.resolve({ access_token: newToken, refresh_token: "r1", expires_in: 3600 }),
+      }),
+    );
+    // 그사이 다른 계정으로 로그인해서 저장된 세션이 바뀐 상태를 흉내냄 — AppContext가 실제로
+    // 쓰는 것과 같은 가드(cur.refresh !== oldRefresh면 버림)를 그대로 적용.
+    let stored: AuthState = { token: "other", refresh: "other-r0", uid: "other" };
+    unregister = registerAuthPersist((oldRefresh, next) => {
+      if (stored.refresh !== oldRefresh) return;
+      stored = { ...stored, token: next.token, refresh: next.refresh, exp: next.exp, uid: next.uid };
+    });
+    await ensureToken(expiredA); // expiredA.refresh !== stored.refresh("other-r0")
+    expect(stored.uid).toBe("other"); // 덮어쓰이지 않음
   });
 });
 
 describe("메일 로그인 사용자 — 기존 동작이 ensureToken 변경으로 나빠지지 않음", () => {
-  const A: AuthState = { token: "old", refresh: "r0", exp: Date.now() - 1000, uid: "u1" };
+  // 위와 같은 이유로 테스트마다 새 refresh 값을 씁니다(한 번 갱신에 성공한 토큰은 모듈 안에
+  // 기억해 두므로, 여러 테스트가 같은 값을 쓰면 뒤 테스트가 네트워크를 안 타고 캐시를 받음).
+  let seq = 0;
+  function freshA(): AuthState {
+    seq += 1;
+    return { token: "old" + seq, refresh: "r0-mail-" + seq, exp: Date.now() - 1000, uid: "u1" };
+  }
   afterEach(() => {
     vi.unstubAllGlobals();
-    registerAuthPersist(null);
   });
 
   it("createProfile: 갱신 성공하면 평소대로 프로필을 만들고 새 토큰이 반영된 A를 돌려줌", async () => {
+    const A = freshA();
     const newToken = fakeJwt({ sub: "u1" });
     vi.stubGlobal(
       "fetch",
@@ -142,11 +242,13 @@ describe("메일 로그인 사용자 — 기존 동작이 ensureToken 변경으�
   });
 
   it("createProfile: 503이면 '잠시 후 다시 시도' 문구(세션 만료 문구 아님)", async () => {
+    const A = freshA();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
     await expect(createProfile(A, "러너1")).rejects.toThrow("잠시 후 다시 시도해 주세요.");
   });
 
   it("submitRecord: refresh 토큰이 진짜 틀렸으면 '세션 만료' 문구", async () => {
+    const A = freshA();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 400 }));
     await expect(
       submitRecord(A, { id: "c1", slug: "c", name: "c", official_distance_m: 8400, min_distance_m: 7900, max_distance_m: 9000 }, "run1", {

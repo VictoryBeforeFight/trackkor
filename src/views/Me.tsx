@@ -1,13 +1,19 @@
 import { todayISO } from "../lib/date";
+import { isAnonymousSession } from "../lib/crewClient";
+import { isLoggedOut } from "../lib/screenStates";
 import { useApp } from "../state/AppContext";
 
 export default function Me() {
   const { A, S, mutateS, openSheet } = useApp();
-  const loggedIn = !!(A.token && A.nick);
+  const loggedOut = isLoggedOut(A.token, isAnonymousSession(A));
+  const loggedIn = !loggedOut && !!A.nick;
   const races = S.races.filter((r) => r.date >= todayISO());
 
   function onAuthRow() {
-    if (!A.token) { openSheet({ type: "auth" }); return; }
+    // 익명(크루용 임시 계정)도 여기선 로그아웃과 똑같이 로그인 시트를 엽니다 — 익명
+    // 세션으로 로그아웃하면 크루로 돌아갈 방법이 없는 문제(검수 피드백)를 피하려고,
+    // "로그아웃"을 따로 보여주지 않고 처음부터 로그인 시트로 보냅니다.
+    if (loggedOut) { openSheet({ type: "auth" }); return; }
     if (!A.nick) { openSheet({ type: "nick" }); return; }
     openSheet({ type: "profile" });
   }

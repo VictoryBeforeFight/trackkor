@@ -43,6 +43,11 @@ function nicknameOk(nick: string): string | null {
   if (!/^[가-힣a-zA-Z0-9]{2,12}$/.test(nick)) return "nickname_invalid";
   return null;
 }
+/** 전역에서 이미 다른 사람이 쓰고 있는 걸로 치는 닉네임 — 실제 서버의 profiles.nickname
+ * UNIQUE 제약(크루 안에서만이 아니라 전체에서 유일해야 함)을 흉내냅니다. 만들기·참여 둘
+ * 다에서 이 값을 쓰면 nickname_taken이 남 — 검수 피드백: crewFakeCreate에서는 이 에러가
+ * 날 수 없었던 문제를 고치려고, 항상 재현 가능한 고정값으로 둡니다. */
+export const CREW_FAKE_TAKEN_NICKNAME = "이미씀2";
 function hasMe(): boolean {
   return !!myStore && myStore.members.some((m) => m.is_me);
 }
@@ -62,19 +67,27 @@ function toState(store: FakeStore | null): CrewState | null {
   };
 }
 
-/* ---------- 연결 문제 흉내(?crewFault=offline|rate_limited|slow) ---------- */
-export type CrewFakeFault = "offline" | "rate_limited" | "slow" | null;
+/* ---------- 연결 문제 흉내(?crewFault=offline|rate_limited|server|slow|offline_after_first) */
+export type CrewFakeFault = "offline" | "rate_limited" | "server" | "slow" | "offline_after_first" | null;
 let fault: CrewFakeFault = null;
+// offline_after_first("처음 한 번은 받고 그다음부터 끊김")를 세려고 fault를 설정한 뒤로 몇 번
+// 불렸는지 셉니다 — "마지막으로 받은 크루 정보" 띠(받아 둔 데이터는 있는데 지금은 오프라인)를
+// 검수용으로 재현하기 위함(검수 피드백).
+let callsSinceFaultSet = 0;
 export function setCrewFakeFault(f: CrewFakeFault): void {
   fault = f;
+  callsSinceFaultSet = 0;
 }
 export function getCrewFakeFault(): CrewFakeFault {
   return fault;
 }
 async function withFault<T>(run: () => Promise<T>): Promise<T> {
+  callsSinceFaultSet += 1;
   if (fault === "slow") await new Promise((r) => setTimeout(r, 3000));
   if (fault === "offline") throw new Error("offline");
   if (fault === "rate_limited") throw new Error("rate_limited");
+  if (fault === "server") throw new Error("server");
+  if (fault === "offline_after_first" && callsSinceFaultSet > 1) throw new Error("offline");
   return run();
 }
 
@@ -222,6 +235,7 @@ export function resetCrewFake(scenario: CrewDemoScenario): void {
   myStore = built.my;
   otherStore = built.other;
   fault = null;
+  callsSinceFaultSet = 0;
   seq = 1000; // 시나리오 고정 id와 새로 만드는 id가 안 겹치게.
 }
 /** 지금 "내 크루" 상태를 직접 들여다봄 — 테스트/디버그용. */
@@ -258,6 +272,7 @@ export function crewFakeCreate(
     if (!A.nick) {
       const nickBad = nicknameOk(nick);
       if (nickBad) return fakeError(nickBad as any);
+      if (nick === CREW_FAKE_TAKEN_NICKNAME) return fakeError("nickname_taken");
     }
     const id = newId("crew");
     const invite_token = newId("token");
@@ -276,6 +291,7 @@ export function crewFakeJoin(A: AuthState, inviteToken: string, nickname: string
     if (!A.nick) {
       const nickBad = nicknameOk(nick);
       if (nickBad) return fakeError(nickBad as any);
+      if (nick === CREW_FAKE_TAKEN_NICKNAME) return fakeError("nickname_taken");
     }
     if (target.members.some((m) => m.nickname === nick)) return fakeError("nickname_taken");
     target.members.push(member(newId("member"), nick, { is_me: true }));
@@ -363,9 +379,12 @@ function fakeJwt(payload: object): string {
 }
 export type CrewFakeSignInResult = { ok: true; A: AuthState } | { ok: false; reason: "offline" | "rate_limited" | "server" };
 export async function crewFakeSignInAnonymously(): Promise<CrewFakeSignInResult> {
+  callsSinceFaultSet += 1;
   if (fault === "slow") await new Promise((r) => setTimeout(r, 3000));
   if (fault === "offline") return { ok: false, reason: "offline" };
   if (fault === "rate_limited") return { ok: false, reason: "rate_limited" };
+  if (fault === "server") return { ok: false, reason: "server" };
+  if (fault === "offline_after_first" && callsSinceFaultSet > 1) return { ok: false, reason: "offline" };
   const uid = newId("anon");
   return { ok: true, A: { token: fakeJwt({ sub: uid, is_anonymous: true }), refresh: newId("refresh"), exp: Date.now() + 3600000, uid } };
 }
