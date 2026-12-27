@@ -23,3 +23,10 @@ export function withEunNeun(word: string): string {
   if (!trimmed) return trimmed;
   return trimmed + (hasBatchim(trimmed.slice(-1)) ? "은" : "는");
 }
+/** word 뒤에 받침 유무에 맞는 을/를을 붙여 돌려줍니다("한강러너스" → "한강러너스를") — 크루
+ * 삭제·내보내기 확인 창 문구(SPEC v1.4 C묶음)에 씁니다. */
+export function withEulReul(word: string): string {
+  const trimmed = word.trim();
+  if (!trimmed) return trimmed;
+  return trimmed + (hasBatchim(trimmed.slice(-1)) ? "을" : "를");
+}

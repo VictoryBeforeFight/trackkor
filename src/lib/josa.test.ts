@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withEunNeun } from "./josa";
+import { withEulReul, withEunNeun } from "./josa";
 
 describe("withEunNeun", () => {
   it("받침 있는 한글(검수 피드백 예시: 금요일)엔 은", () => {
@@ -23,5 +23,18 @@ describe("withEunNeun", () => {
   });
   it("앞뒤 공백은 지우고 봄", () => {
     expect(withEunNeun("  금요일  ")).toBe("금요일은");
+  });
+});
+
+describe("withEulReul", () => {
+  it("받침 있는 한글엔 을", () => {
+    expect(withEulReul("불금러닝")).toBe("불금러닝을");
+  });
+  it("받침 없는 한글엔 를", () => {
+    expect(withEulReul("새벽런크루")).toBe("새벽런크루를");
+  });
+  it("숫자로 끝나면 한국어 발음 받침을 따름", () => {
+    expect(withEulReul("팀1")).toBe("팀1을");
+    expect(withEulReul("팀2")).toBe("팀2를");
   });
 });

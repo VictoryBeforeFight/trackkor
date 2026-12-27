@@ -11,6 +11,8 @@ export function crewErrorMessage(code: CrewErrorCode): string {
     case "nickname_taken": return "이미 쓰고 있는 닉네임이에요.";
     case "rate_limited": return "같은 와이파이에서 많은 사람이 한꺼번에 들어와 잠시 막혔어요. 와이파이를 끄거나 잠시 뒤에 다시 해 주세요.";
     case "offline": return "인터넷에 연결한 뒤 다시 해 주세요.";
+    case "leader_only": return "크루장만 할 수 있어요.";
+    case "not_a_member": case "crew_not_found": return "지금은 이 크루에 없어요.";
     default: return "잠시 후 다시 시도해 주세요.";
   }
 }
