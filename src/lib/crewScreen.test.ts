@@ -130,14 +130,14 @@ describe("crewCardSmallLine", () => {
   });
   it("0명인 쪽은 빼고, 둘 다 있으면 같이 씀", () => {
     const restingOnly = crewCardData("크루", [m("a", "A", { tier_name: "골드 1", resting: true })]);
-    expect(crewCardSmallLine(restingOnly)).toBe("쉬는 중 1명은 빼고 셌어요.");
+    expect(crewCardSmallLine(restingOnly)).toBe("쉬는 중 1명은 빼고 셌어요");
     const noTierOnly = crewCardData("크루", [m("a", "A", { tier_name: null })]);
-    expect(crewCardSmallLine(noTierOnly)).toBe("티어 없음 1명은 빼고 셌어요.");
+    expect(crewCardSmallLine(noTierOnly)).toBe("티어 없음 1명은 빼고 셌어요");
     const both = crewCardData("크루", [
       m("a", "A", { tier_name: "골드 1", resting: true }),
       m("b", "B", { tier_name: null }),
     ]);
-    expect(crewCardSmallLine(both)).toBe("쉬는 중 1명, 티어 없음 1명은 빼고 셌어요.");
+    expect(crewCardSmallLine(both)).toBe("쉬는 중 1명, 티어 없음 1명은 빼고 셌어요");
   });
 });
 

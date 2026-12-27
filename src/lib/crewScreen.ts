@@ -90,7 +90,7 @@ export function crewCardSmallLine(data: CrewCardData): string | null {
   if (data.resting > 0) parts.push(`쉬는 중 ${data.resting}명`);
   if (data.noTier > 0) parts.push(`티어 없음 ${data.noTier}명`);
   if (parts.length === 0) return null;
-  return `${parts.join(", ")}은 빼고 셌어요.`;
+  return `${parts.join(", ")}은 빼고 셌어요`;
 }
 
 /** 티어 막대 폭(최대 360px) — 가장 많은 티어가 꽉 차고, 1명 이상이면 최소 4%(SPEC §9). */

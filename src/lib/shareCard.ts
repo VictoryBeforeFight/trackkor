@@ -290,6 +290,26 @@ export function shareSeasonColorCard(
   });
 }
 
+/* 0명 티어의 윤곽 메달 — ctx.filter(brightness/invert/opacity)는 사파시(아이폰)에서 기본
+   꺼져 있어(MDN 호환표) 원래 색 그대로 나오는 버그가 있었습니다(D2 재검수 피드백 1번).
+   filter 대신, 작은 임시 캔버스에 메달을 그리고 globalCompositeOperation "source-in"으로
+   흰색을 채워(불투명한 픽셀만 전부 흰색이 되고 투명도는 그대로 남음) 본 캔버스에
+   globalAlpha .15로 그립니다 — 모든 브라우저에서 같은 방식(합성 연산)으로 동작합니다. */
+function drawOutlineMedal(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const tmp = document.createElement("canvas");
+  tmp.width = w;
+  tmp.height = h;
+  const tctx = tmp.getContext("2d")!;
+  tctx.drawImage(img, 0, 0, w, h);
+  tctx.globalCompositeOperation = "source-in";
+  tctx.fillStyle = "#FFFFFF";
+  tctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.globalAlpha = 0.15;
+  ctx.drawImage(tmp, x, y, w, h);
+  ctx.restore();
+}
+
 /* 크루 카드(SPEC §9) — 색 카드와 같은 1080x1920 틀을 쓰지만 배경은 항상 어두운 고정색이라
    drawTierCard를 재사용하지 않고 따로 그립니다. 집계(막대 합/제외 인원/막대 폭)는 전부
    crewScreen.ts의 crewCardData/crewCardBigLine 등 순수 함수가 맡고, 여기서는 좌표만 다룹니다. */
@@ -339,10 +359,8 @@ export function drawCrewCard(data: CrewCardData, medalImgs: Record<string, HTMLI
     const zero = slot.count === 0;
     const img = medalImgs[slot.family];
     if (img) {
-      ctx.save();
-      if (zero) ctx.filter = "brightness(0) invert(1) opacity(.15)";
-      ctx.drawImage(img, 72, rowTop, 116, 116);
-      ctx.restore();
+      if (zero) drawOutlineMedal(ctx, img, 72, rowTop, 116, 116);
+      else ctx.drawImage(img, 72, rowTop, 116, 116);
     }
     ctx.fillStyle = zero ? MUT : FG;
     ctx.textAlign = "left";
@@ -363,8 +381,17 @@ export function drawCrewCard(data: CrewCardData, medalImgs: Record<string, HTMLI
   return cv;
 }
 
+/* loadCardFonts는 두 자리에 각각 글자를 넘겨 받는데(글꼴이 글자 단위로 나뉘어 받아지는
+   dynamic-subset이라, 안 넘긴 글자는 카드를 처음 그릴 때 다른 글꼴로 그려질 수 있음 — D2
+   재검수 피드백 2번), 어느 쪽이 어떤 유니코드 구간을 받아 두는지 모르므로 카드에 실제로
+   그려지는 글자 전부를 양쪽에 똑같이 넘겨 모든 경우를 덮습니다. */
 export function shareCrewCard(data: CrewCardData): Promise<void> {
-  const fonts = loadCardFonts(data.crewName, "쉬는 중 티어 없음 챌린저 마스터 다이아 플래티넘 골드 실버 브론즈");
+  const chars = [
+    data.crewName, crewCardBigLine(data), crewCardSmallLine(data) || "",
+    "티어는 각자 직접 넣은 기록 기준이에요", "챌린저 마스터 다이아 플래티넘 골드 실버 브론즈",
+    "0123456789명", "trackkor.vercel.app",
+  ].join(" ");
+  const fonts = loadCardFonts(chars, chars);
   const imgs = Promise.all(FAMILIES.map((f) => loadImg(tierImg(f, 1)).then((img) => [f, img] as const)));
   return Promise.all([fonts, imgs]).then(([, pairs]) => {
     const medalImgs: Record<string, HTMLImageElement | null> = {};
