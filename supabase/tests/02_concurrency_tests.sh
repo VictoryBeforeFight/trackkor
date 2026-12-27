@@ -123,8 +123,10 @@ MEMBERSHIPS_DUP=$(sql "select count(*) from crew_members where user_id='${U_DUP}
 CREWS_DUP=$(sql "select count(*) from crews where name in ('중복크루A','중복크루B');")
 ERR_DUPA=$(grep -c ERROR /tmp/pgtest/dupcreateA.out)
 ERR_DUPB=$(grep -c ERROR /tmp/pgtest/dupcreateB.out)
-if [ "$MEMBERSHIPS_DUP" = "1" ] && [ "$CREWS_DUP" = "1" ] && [ "$((ERR_DUPA + ERR_DUPB))" = "1" ]; then
-  pass "크루 하나만 남고(남은 크루 ${CREWS_DUP}개, 빈 크루 안 남음) 멤버십도 하나뿐, 한쪽은 already_in_crew로 막힘"
+# 에러 개수만 세면 예전 버그(ambiguous column 등 다른 에러)로 막혀도 통과해버리므로,
+# 막힌 쪽 출력에 실제로 already_in_crew가 있는지까지 확인합니다(동료 지적).
+if [ "$MEMBERSHIPS_DUP" = "1" ] && [ "$CREWS_DUP" = "1" ] && [ "$((ERR_DUPA + ERR_DUPB))" = "1" ] && grep -qE "already_in_crew" /tmp/pgtest/dupcreateA.out /tmp/pgtest/dupcreateB.out; then
+  pass "크루 하나만 남고(남은 크루 ${CREWS_DUP}개, 빈 크루 안 남음) 멤버십도 하나뿐, 막힌 쪽은 already_in_crew로 막힘"
 else
   fail "멤버십=${MEMBERSHIPS_DUP}(기대 1), 남은 크루=${CREWS_DUP}(기대 1), 에러난 쪽 수=$((ERR_DUPA + ERR_DUPB))(기대 1) — a:$(cat /tmp/pgtest/dupcreateA.out) / b:$(cat /tmp/pgtest/dupcreateB.out)"
 fi
