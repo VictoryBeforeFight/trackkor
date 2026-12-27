@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useApp } from "../state/AppContext";
 
-function lockScroll() {
+export function lockScroll() {
   if (document.body.classList.contains("scroll-locked")) return;
   const y = window.scrollY || window.pageYOffset || 0;
   document.body.style.top = "-" + y + "px";
   document.body.classList.add("scroll-locked");
   document.body.dataset.scrollY = String(y);
 }
-function unlockScroll() {
+export function unlockScroll() {
   if (!document.body.classList.contains("scroll-locked")) return;
   const y = +(document.body.dataset.scrollY || 0);
   document.body.classList.remove("scroll-locked");
