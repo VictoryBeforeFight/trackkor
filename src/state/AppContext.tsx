@@ -1,5 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { AppStorage, AuthState, Race, didLoadStorageFail, loadAuth, loadStorage, saveAuth, saveStorage, seed as seedStorage } from "../lib/storage";
+import {
+  AppStorage, AuthState, Race, clearPendingAnonLeave, didLoadStorageFail, loadAuth, loadPendingAnonLeave,
+  loadStorage, saveAuth, saveStorage, seed as seedStorage,
+} from "../lib/storage";
 import { Run, computeTier, gradeRank } from "../lib/tier";
 import { allSeasonsWithRuns, seasonFinaleDue, type Season } from "../lib/season";
 import { kstMonth, todayISO } from "../lib/date";
@@ -9,10 +12,10 @@ import {
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
 import {
-  clearTierReportState, crewBackendMode, crewErrorCode, crewGet, crewSetTier, decideTierReport,
-  ensureCrewDemoReady, isAnonymousSession, isCrewFeatureOn, isDemoAuthState, loadTierReportState,
-  saveTierReportState, shouldAttemptTierReport, tierReportPayload, type CrewMember, type CrewState,
-  type TierReportAttempt, type TierReportState,
+  clearTierReportState, crewBackendMode, crewErrorCode, crewGet, crewLeave, crewSetTier, decideTierReport,
+  ensureCrewDemoReady, forceRefreshSession, getCrewDemoFault, isAnonymousSession, isCrewFeatureOn,
+  isDemoAuthState, loadTierReportState, saveTierReportState, shouldAttemptTierReport, shouldCleanupOldAnonCrew,
+  tierReportPayload, type CrewMember, type CrewState, type TierReportAttempt, type TierReportState,
 } from "../lib/crewClient";
 import { isLoggedOut } from "../lib/screenStates";
 
@@ -48,7 +51,7 @@ export type SheetState =
   | { type: "crewCreate" }
   | { type: "crewMenu"; crew: CrewState }
   | { type: "crewRename"; crew: CrewState }
-  | { type: "crewConfirm"; crew: CrewState; action: "delete" | "leave" | "regenInvite" }
+  | { type: "crewConfirm"; crew: CrewState; action: "delete" | "leave" | "regenInvite" | "loginAsEmail"; email?: string }
   | { type: "crewKickList"; crew: CrewState }
   | { type: "crewKickConfirm"; crew: CrewState; member: CrewMember }
   | null;
@@ -235,6 +238,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (prevUid === A.uid) return;
     setCrewLoad({ k: "loading" });
     reloadCrew(A.uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [A.uid]);
+
+  // 익명 → 메일(이미 쓰는 메일로 재로그인) 전환(D3) — uid가 실제로 바뀐 걸 보면, 쌓아 둔
+  // 옛(익명) 세션으로 crew_leave를 한 번 부릅니다. 메일의 링크는 다른 탭/창에서 열릴 수
+  // 있어 메모리가 아니라 저장소(track_pending_anon_leave_v1)를 봅니다. 실패해도 새 로그인은
+  // 그대로 두고(SPEC), 성공/실패 상관없이 쌓아 둔 값은 지웁니다 — 안 지우면 다음 부팅 때
+  // 이미 죽은 옛 토큰으로 또 시도합니다.
+  useEffect(() => {
+    const pending = loadPendingAnonLeave();
+    if (!pending) return;
+    if (!shouldCleanupOldAnonCrew(pending.oldUid, A.uid, isAnonymousSession(A))) return;
+    const oldA: AuthState = { token: pending.oldToken, refresh: pending.oldRefresh, exp: pending.oldExp, uid: pending.oldUid };
+    const p = getCrewDemoFault() === "relink_leave_fail" ? Promise.reject(new Error("server")) : crewLeave(oldA, pending.crewId);
+    p.catch(() => {}).finally(() => clearPendingAnonLeave());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [A.uid]);
 
@@ -433,14 +451,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [COURSES, courseSlug, loadCourseCached]);
   afterRankRef.current = afterRank;
 
-  // 앱을 켜 둔 채 날짜가 지나고 돌아올 때(탭 전환, 화면 끔 등) 시즌 마무리를 다시 확인합니다.
+  // 메일 연결(D3) — 익명 사용자가 앱으로 돌아왔을 때(visibilitychange) 세션을 강제로 새로
+  // 받아서 메일의 링크를 눌렀는지 확인합니다. forceRefreshSession이 ensureToken의 중복방지
+  // 캐시를 그대로 거치므로 동시에 두 번 갱신되지 않습니다(SPEC). 가짜 세션은 아무 효과가
+  // 없어 안전하게 항상 호출해도 됩니다(실제 서버가 아니면 isAnonymousSession이 false인
+  // 세션에선 아예 호출되지 않음).
+  const checkEmailLinkConfirmed = useCallback(() => {
+    if (!isCrewFeatureOn()) return;
+    const cur = aRef.current;
+    if (!isAnonymousSession(cur)) return;
+    forceRefreshSession(cur).then((r) => {
+      if (!r.ok) return; // 오프라인 등 — 다음 visibilitychange에 다시 봄
+      if (isAnonymousSession(r.A)) return; // 아직 링크를 안 눌렀음 — 조용히 넘어감
+      mutateA(() => r.A);
+      showToast("메일을 연결했어요.");
+    }).catch(() => {});
+  }, [mutateA, showToast]);
+
+  // 앱을 켜 둔 채 날짜가 지나고 돌아올 때(탭 전환, 화면 끔 등) 시즌 마무리를 다시 확인하고,
+  // 메일 연결 여부도 같이 봅니다.
   useEffect(() => {
     function onVisible() {
-      if (document.visibilityState === "visible") requestSeasonFinaleCheck();
+      if (document.visibilityState !== "visible") return;
+      requestSeasonFinaleCheck();
+      checkEmailLinkConfirmed();
     }
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [requestSeasonFinaleCheck]);
+  }, [requestSeasonFinaleCheck, checkEmailLinkConfirmed]);
 
   // 확인할 차례(seasonCheckPending)가 됐을 때만, 그리고 sheet/promote가 바뀔 때마다 다시 봐서
   // 승급 화면이나 다른 시트(로그인 링크 처리로 연 제출 시트 포함)가 떠 있지 않을 때 한 번 띄웁니다.

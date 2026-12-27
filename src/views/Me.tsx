@@ -10,10 +10,12 @@ export default function Me() {
   const races = S.races.filter((r) => r.date >= todayISO());
 
   function onAuthRow() {
-    // 익명(크루용 임시 계정)도 여기선 로그아웃과 똑같이 로그인 시트를 엽니다 — 익명
-    // 세션으로 로그아웃하면 크루로 돌아갈 방법이 없는 문제(검수 피드백)를 피하려고,
-    // "로그아웃"을 따로 보여주지 않고 처음부터 로그인 시트로 보냅니다.
-    if (loggedOut) { openSheet({ type: "auth" }); return; }
+    // 세션 자체가 없으면 보통 로그인 시트. 익명(크루용 임시 계정)은 "로그인 안 한 상태"로
+    // 보이지만(isLoggedOut), 실제로는 세션이 있으므로 프로필 창을 엽니다 — 프로필 창이
+    // 익명일 때는 로그아웃 없이 "메일 연결하기"만 보여줍니다(D3, 익명 세션으로 로그아웃하면
+    // 크루로 돌아갈 방법이 없어서).
+    if (!A.token) { openSheet({ type: "auth" }); return; }
+    if (isAnonymousSession(A)) { openSheet({ type: "profile" }); return; }
     if (!A.nick) { openSheet({ type: "nick" }); return; }
     openSheet({ type: "profile" });
   }

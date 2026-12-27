@@ -10,14 +10,17 @@ import {
   crewPreview,
   crewRename,
   decideTierReport,
+  emailLinkBoxVisible,
   getCrewDemoFault,
   getCrewDemoNick,
   getCrewDemoScenario,
   isAnonymousSession,
   isCrewFeatureOn,
   isTierReportOn,
+  linkEmailToAnonymous,
   loadTierReportState,
   saveTierReportState,
+  shouldCleanupOldAnonCrew,
   shouldReportTier,
   signInAnonymously,
   tierReportPayload,
@@ -425,5 +428,77 @@ describe("signInAnonymously", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     const r = await signInAnonymously();
     expect(r).toEqual({ ok: false, reason: "offline" });
+  });
+});
+
+describe("linkEmailToAnonymous(D3) — PUT /auth/v1/user", () => {
+  const A = { token: "tok", refresh: "r", exp: Date.now() + 999999, uid: "u1" };
+  afterEach(() => vi.unstubAllGlobals());
+  it("성공하면 ok(세션은 그대로 — 링크를 눌러야 바뀜)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 }));
+    const r = await linkEmailToAnonymous(A, "a@b.com");
+    expect(r).toEqual({ ok: true, A });
+    const [url, opts] = (fetch as any).mock.calls[0];
+    expect(url).toMatch(/\/auth\/v1\/user$/);
+    expect(opts.method).toBe("PUT");
+    expect(opts.headers.Authorization).toBe("Bearer tok");
+    expect(JSON.parse(opts.body)).toEqual({ email: "a@b.com" });
+  });
+  it("422는 email_exists", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 422 }));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "email_exists" });
+  });
+  it("429는 rate_limited", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429 }));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "rate_limited" });
+  });
+  it("5xx는 server", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "server" });
+  });
+  it("네트워크 끊김은 offline", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "offline" });
+  });
+  it("세션이 없으면 네트워크를 타지 않고 auth_required", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    expect(await linkEmailToAnonymous({}, "a@b.com")).toEqual({ ok: false, reason: "auth_required" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("shouldCleanupOldAnonCrew(D3) — 재로그인 뒤 옛 익명 세션으로 crew_leave를 부를지", () => {
+  it("uid가 바뀌었고 더는 익명이 아니면 true", () => {
+    expect(shouldCleanupOldAnonCrew("anon-1", "mail-2", false)).toBe(true);
+  });
+  it("아직 같은 uid면(링크를 안 눌렀으면) false", () => {
+    expect(shouldCleanupOldAnonCrew("anon-1", "anon-1", true)).toBe(false);
+  });
+  it("uid가 바뀌었어도 지금 세션이 또 익명이면(드문 경우) false", () => {
+    expect(shouldCleanupOldAnonCrew("anon-1", "anon-2", true)).toBe(false);
+  });
+  it("쌓아 둔 옛 세션이 없으면 false", () => {
+    expect(shouldCleanupOldAnonCrew(undefined, "mail-2", false)).toBe(false);
+  });
+  it("지금 세션 uid를 모르면(로그인 전) false", () => {
+    expect(shouldCleanupOldAnonCrew("anon-1", undefined, false)).toBe(false);
+  });
+});
+
+describe("emailLinkBoxVisible(D3) — 크루 화면의 '메일을 연결해 두세요' 상자", () => {
+  it("익명이 아니면(메일 연결됨) 항상 숨김", () => {
+    expect(emailLinkBoxVisible(false, undefined, "2027-01-01")).toBe(false);
+  });
+  it("익명이고 숨긴 적 없으면 보임", () => {
+    expect(emailLinkBoxVisible(true, undefined, "2027-01-01")).toBe(true);
+  });
+  it("'나중에' 기간(14일)이 아직 안 지났으면 숨김", () => {
+    expect(emailLinkBoxVisible(true, "2027-01-15", "2027-01-01")).toBe(false);
+  });
+  it("'나중에' 기간이 지났으면 다시 보임", () => {
+    expect(emailLinkBoxVisible(true, "2027-01-01", "2027-01-15")).toBe(true);
+  });
+  it("기간이 정확히 끝나는 날은 다시 보임(경계값)", () => {
+    expect(emailLinkBoxVisible(true, "2027-01-15", "2027-01-15")).toBe(true);
   });
 });

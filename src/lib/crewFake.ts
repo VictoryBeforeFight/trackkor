@@ -13,9 +13,10 @@
  * "이미 다른 크루에 있는데 다른 초대 링크를 여는" 경우처럼, 내 크루와 초대받은 크루가
  * 서로 다른 상황을 흉내낼 수 있습니다. 가입에 성공하면 otherStore가 myStore가 됩니다. */
 import type { AuthState } from "./storage";
+import type { EnsureTokenResult } from "./supabase";
 import {
-  crewNameError, crewNicknameError,
-  type CrewErrorCode, type CrewMember, type CrewPreview, type CrewState,
+  crewNameError, crewNicknameError, getCrewLinkConfirmed,
+  type CrewErrorCode, type CrewMember, type CrewPreview, type CrewState, type LinkEmailResult,
 } from "./crew";
 
 /* ---------- 상태 ---------- */
@@ -76,7 +77,8 @@ function toState(store: FakeStore | null): CrewState | null {
  * 성공하고 만들기·참여만 실패하는 상태"를 주소만으로 열어볼 수 있어야 함). */
 export type CrewFakeFault =
   | "offline" | "rate_limited" | "server" | "slow" | "offline_after_first"
-  | "join_rate_limited" | "join_server" | "report_server" | null;
+  | "join_rate_limited" | "join_server" | "report_server"
+  | "email_exists" | "relink_leave_fail" | null;
 let fault: CrewFakeFault = null;
 // offline_after_first("처음 한 번은 받고 그다음부터 끊김")를 세려고 fault를 설정한 뒤로 몇 번
 // 불렸는지 셉니다 — "마지막으로 받은 크루 정보" 띠(받아 둔 데이터는 있는데 지금은 오프라인)를
@@ -412,4 +414,29 @@ export async function crewFakeSignInAnonymously(): Promise<CrewFakeSignInResult>
   if (fault === "offline_after_first" && callsSinceFaultSet > 1) return { ok: false, reason: "offline" };
   const uid = newId("anon");
   return { ok: true, A: { token: fakeJwt({ sub: uid, is_anonymous: true }), refresh: newId("refresh"), exp: Date.now() + 3600000, uid } };
+}
+
+/* ---------- 메일 연결(D3) 가짜 ---------- */
+/** email_exists는 전용 고장값(이 함수만 읽음) — 나머지(offline/rate_limited/server/slow)는
+ * withFault가 공용으로 던지는 걸 그대로 LinkEmailResult 모양으로 바꿔 줍니다. */
+export function crewFakeLinkEmailToAnonymous(A: AuthState, _email: string): Promise<LinkEmailResult> {
+  return withFault((): Promise<LinkEmailResult> => {
+    if (fault === "email_exists") return Promise.resolve({ ok: false, reason: "email_exists" });
+    return Promise.resolve({ ok: true, A });
+  }).catch((e: Error): LinkEmailResult => ({ ok: false, reason: e.message as "offline" | "rate_limited" | "server" }));
+}
+/** "이미 쓰는 메일 → 로그인할까요?" 확인 뒤 기존 계정으로 보내는 로그인 메일 — 실제
+ * sendMagicLink(supabase.ts)는 운영 서버를 그대로 쓰므로, 크루 데모 중에는 이 가짜로
+ * 대신해 e2e가 실제 메일 전송망을 타지 않게 합니다. */
+export function crewFakeSendMagicLink(_email: string): Promise<void> {
+  return withFault(() => Promise.resolve());
+}
+/** ensureToken({...A, exp:0})(supabase.ts의 forceRefreshToken)의 가짜 버전 — 주소의
+ * ?crewLinkConfirmed=1이 있을 때만 "메일의 링크를 눌렀다"로 보고 is_anonymous를 false로
+ * 바꿔 돌려줍니다. 없으면(기본값) 계속 익명 — "아직 기다리는 중"을 흉내냅니다. */
+export function crewFakeForceRefresh(A: AuthState): Promise<EnsureTokenResult> {
+  if (getCrewLinkConfirmed() && A.uid) {
+    return Promise.resolve({ ok: true, A: { ...A, token: fakeJwt({ sub: A.uid, is_anonymous: false }) } });
+  }
+  return Promise.resolve({ ok: true, A });
 }

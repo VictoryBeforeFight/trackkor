@@ -68,7 +68,7 @@ function SheetHost() {
     case "crewMenu": return <CrewMenuSheet crew={sheet.crew} />;
     case "crewRename": return <CrewRenameSheet crew={sheet.crew} />;
     case "crewKickList": return <CrewKickListSheet crew={sheet.crew} />;
-    case "crewConfirm": return <CrewConfirmSheet crew={sheet.crew} action={sheet.action} />;
+    case "crewConfirm": return <CrewConfirmSheet crew={sheet.crew} action={sheet.action} email={sheet.email} />;
     case "crewKickConfirm": return <CrewKickConfirmSheet crew={sheet.crew} member={sheet.member} />;
     default: return null;
   }

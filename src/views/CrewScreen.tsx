@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { hasTierProfile, hasUsableRun, tierImg } from "../lib/tier";
 import { crewInviteUrl } from "../lib/crewLink";
+import { addD, iso, todayISO } from "../lib/date";
 import {
   crewCardAvailable, crewCardData, noTierCount, promotedThisMonth, restingCount, sortedCrewMembers, tierDistribution,
 } from "../lib/crewScreen";
 import { shareCrewCard } from "../lib/shareCard";
+import { emailLinkBoxVisible, isAnonymousSession } from "../lib/crewClient";
 import type { CrewMember, CrewState } from "../lib/crewClient";
 import { MenuGlyph, ShareGlyph } from "../components/crewIcons";
 import { useApp } from "../state/AppContext";
@@ -32,6 +34,22 @@ function TodoBox({ hasProfile, hasRecord }: { hasProfile: boolean; hasRecord: bo
         </>
       )}
       <p className="fine">나에게만 보이는 안내예요.</p>
+    </div>
+  );
+}
+
+/** "메일을 연결해 두세요" 상자(SPEC §6, D3) — 익명 사용자에게만, "다음 할 일" 상자가 없을
+ * 때만(그게 있으면 그게 우선) 보여줍니다. "나중에"는 14일 동안 숨깁니다. */
+function EmailLinkBox({ onDismiss }: { onDismiss: () => void }) {
+  const { openSheet } = useApp();
+  return (
+    <div className="crewtodo">
+      <p className="t">메일을 연결해 두세요</p>
+      <p className="d">휴대폰을 바꾸거나 브라우저 데이터를 지우면 크루에 다시 들어와야 해요.</p>
+      <div className="row">
+        <button className="btn crewsm" type="button" onClick={() => openSheet({ type: "auth" })}>메일 연결하기</button>
+        <button className="later" type="button" onClick={onDismiss}>나중에</button>
+      </div>
     </div>
   );
 }
@@ -157,13 +175,18 @@ function SoloBox({ crew, offline }: { crew: CrewState; offline: boolean }) {
 }
 
 export default function CrewScreen({ crew, offline }: { crew: CrewState; offline: boolean }) {
-  const { S, openSheet, showToast } = useApp();
+  const { A, S, mutateS, openSheet, showToast } = useApp();
   const me = crew.members.find((m) => m.is_me);
   const hasProfile = hasTierProfile(S.tierGender, S.tierBirthYear);
   const hasRecord = hasUsableRun(S.runs);
   const showTodo = !!me && !me.tier_name;
+  const showEmailLinkBox = !showTodo && emailLinkBoxVisible(isAnonymousSession(A), S.emailBoxSnoozedUntil, todayISO());
   const alone = crew.members.length === 1;
   const doInvite = useInvite(crew, offline);
+
+  function snoozeEmailLinkBox() {
+    mutateS((s) => { s.emailBoxSnoozedUntil = iso(addD(new Date(), 14)); });
+  }
 
   function openMenu() {
     if (offline) { showToast("인터넷에 연결한 뒤 다시 해 주세요."); return; }
@@ -193,6 +216,7 @@ export default function CrewScreen({ crew, offline }: { crew: CrewState; offline
       </div>
 
       {showTodo && <TodoBox hasProfile={hasProfile} hasRecord={hasRecord} />}
+      {showEmailLinkBox && <EmailLinkBox onDismiss={snoozeEmailLinkBox} />}
 
       {alone ? (
         <SoloBox crew={crew} offline={offline} />

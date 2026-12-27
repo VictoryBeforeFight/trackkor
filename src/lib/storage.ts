@@ -4,6 +4,10 @@ import type { Run } from "./tier";
 
 export const KEY = "track_mvp_v1";
 export const AKEY = "track_auth_v1";
+/** 익명 사용자가 "이미 쓰는 메일"로 로그인하기 전의 옛(익명) 세션 + 크루 id를 잠깐 담아 두는
+ * 키(D3). 메일의 링크는 다른 탭/창에서 열릴 수 있어 메모리로는 못 들고 가고, 로그인 뒤 uid가
+ * 바뀐 걸 보고 옛 세션으로 crew_leave를 한 번 부르기 위해 저장소를 거칩니다. */
+export const PENDING_LEAVE_KEY = "track_pending_anon_leave_v1";
 
 export interface Race {
   id: string;
@@ -32,6 +36,9 @@ export interface AppStorage {
   /** 마무리 화면을 확인한 가장 최근 시즌 key("2027-1") — 이 값이 없으면(이 기능이 막 생겼을 때)
    * 옛 시즌 마무리가 갑자기 뜨지 않도록 loadStorage에서 "지금 시즌"으로 채워 둡니다. */
   seasonSeen?: string;
+  /** 크루 화면의 "메일을 연결해 두세요" 상자에서 "나중에"를 누른 날짜 + 14일(ISO) — 이
+   * 날짜가 지나기 전까지는 상자를 다시 보여주지 않습니다(D3, SPEC v1.4 §6). */
+  emailBoxSnoozedUntil?: string;
 }
 
 export interface AuthState {
@@ -121,6 +128,40 @@ export function loadAuth(): AuthState {
 export function saveAuth(A: AuthState): void {
   try {
     localStorage.setItem(AKEY, JSON.stringify(A));
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface PendingAnonLeave {
+  oldUid: string;
+  oldToken: string;
+  oldRefresh: string;
+  oldExp: number;
+  crewId: string;
+}
+
+export function savePendingAnonLeave(p: PendingAnonLeave): void {
+  try {
+    localStorage.setItem(PENDING_LEAVE_KEY, JSON.stringify(p));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadPendingAnonLeave(): PendingAnonLeave | null {
+  try {
+    const raw = localStorage.getItem(PENDING_LEAVE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+export function clearPendingAnonLeave(): void {
+  try {
+    localStorage.removeItem(PENDING_LEAVE_KEY);
   } catch {
     /* ignore */
   }

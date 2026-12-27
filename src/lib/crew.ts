@@ -50,6 +50,11 @@ export function getCrewDemoScenario(): string | null {
 export const CREW_DEMO_FAULTS = [
   "offline", "rate_limited", "server", "slow", "offline_after_first",
   "join_rate_limited", "join_server", "report_server",
+  // D3(메일 연결) 전용 — linkEmailToAnonymous에서만 쓰입니다(report_server와 같은 방식의
+  // 전용값). "이미 쓰는 메일"은 공용 offline/rate_limited/server로는 흉내낼 수 없어 새로
+  // 추가했고, "옛 크루 나가기 실패"는 crew_leave 자체가 아니라 그 재로그인 정리 단계에서만
+  // 읽는 값이라 crewFake.ts의 다른 호출에는 영향이 없습니다.
+  "email_exists", "relink_leave_fail",
 ] as const;
 export type CrewDemoFault = (typeof CREW_DEMO_FAULTS)[number] | null;
 export function getCrewDemoFault(): CrewDemoFault {
@@ -73,6 +78,19 @@ export function getCrewDemoNick(): string | null {
     return new URLSearchParams(location.search).get("crewNick");
   } catch {
     return null;
+  }
+}
+
+/** 주소의 ?crewLinkConfirmed=1 — "메일의 링크를 이미 눌렀다"를 가짜 서버에서 흉내내는
+ * 값(D3). 가짜 세션의 강제 새로고침(crewFakeForceRefresh)이 이 값을 볼 때만 is_anonymous를
+ * false로 바꿔 돌려줍니다 — 없으면(기본값) "아직 안 눌렀다"로 계속 익명을 유지합니다. */
+export function getCrewLinkConfirmed(): boolean {
+  if (!isCrewFeatureOn()) return false;
+  try {
+    if (typeof location === "undefined") return false;
+    return new URLSearchParams(location.search).get("crewLinkConfirmed") === "1";
+  } catch {
+    return false;
   }
 }
 
@@ -294,6 +312,63 @@ export async function signInAnonymously(): Promise<SignInAnonymouslyResult> {
   const j = await res.json().catch(() => null);
   if (!j || !j.access_token) return { ok: false, reason: "server" };
   return { ok: true, A: setSession({}, j) };
+}
+
+/** 메일 연결 결과 — signInAnonymously와 같은 non-throwing 모양(인증 자체의 상태 전환이라
+ * crewRpc류의 "던지는" 관례 대신). email_exists는 이미 다른 계정이 쓰는 메일일 때만. */
+export type LinkEmailResult =
+  | { ok: true; A: AuthState }
+  | { ok: false; reason: "email_exists" | "offline" | "rate_limited" | "server" | "auth_required" };
+
+function ensureTokenReasonToLinkError(
+  reason: EnsureTokenReason | undefined,
+): "offline" | "rate_limited" | "server" | "auth_required" {
+  if (reason === "offline") return "offline";
+  if (reason === "rate_limited") return "rate_limited";
+  if (reason === "server") return "server";
+  return "auth_required";
+}
+
+/** PUT /auth/v1/user { email } — 익명 세션에 메일을 "연결"합니다. 메일의 링크를 누르기
+ * 전까지는 여전히 익명 세션입니다(이 호출은 메일을 보낼 뿐, 로그인 전환이 아님 — SPEC D3).
+ * 이미 다른 계정이 쓰는 메일이면 GoTrue가 422를 돌려줍니다(email_exists). */
+export function linkEmailToAnonymous(A: AuthState, email: string): Promise<LinkEmailResult> {
+  return ensureToken(A).then(({ ok, A: a2, reason }) => {
+    if (!ok) return { ok: false, reason: ensureTokenReasonToLinkError(reason) };
+    return fetch(sbUrl("/auth/v1/user"), {
+      method: "PUT",
+      headers: sbHead(a2, true),
+      body: JSON.stringify({ email }),
+    }).then(
+      (res): LinkEmailResult => {
+        if (res.status === 422) return { ok: false, reason: "email_exists" };
+        if (res.status === 429) return { ok: false, reason: "rate_limited" };
+        if (!res.ok) return { ok: false, reason: "server" };
+        return { ok: true, A: a2 };
+      },
+      (): LinkEmailResult => ({ ok: false, reason: "offline" }),
+    );
+  });
+}
+
+/** 재로그인(기존 계정으로) 뒤, 옛 익명 세션으로 crew_leave를 부를지 — uid가 실제로 바뀌었고
+ * (메일의 링크를 눌러 새 로그인이 끝났다는 뜻) 지금 세션이 더는 익명이 아닐 때만입니다.
+ * 아직 같은 uid면(링크를 안 눌렀으면) 섣불리 옛 크루에서 내보내면 안 됩니다. */
+export function shouldCleanupOldAnonCrew(
+  pendingOldUid: string | undefined,
+  currentUid: string | undefined,
+  currentIsAnonymous: boolean,
+): boolean {
+  return !!pendingOldUid && !!currentUid && currentUid !== pendingOldUid && !currentIsAnonymous;
+}
+
+/** 크루 화면의 "메일을 연결해 두세요" 상자를 보여줄지(SPEC v1.4 §6) — 익명 사용자이고,
+ * "나중에"로 숨긴 기간(14일)이 아직 안 지났으면 숨깁니다. 메일이 연결된 사람(익명이 아닌
+ * 사람)에게는 애초에 안 보여야 하고, "다음 할 일" 상자가 떠 있으면 그게 우선이라 이 둘의
+ * 조율은 호출하는 쪽(CrewScreen)이 맡습니다. */
+export function emailLinkBoxVisible(isAnonymous: boolean, snoozedUntil: string | undefined, today: string): boolean {
+  if (!isAnonymous) return false;
+  return !snoozedUntil || today >= snoozedUntil;
 }
 
 /* ============================================================

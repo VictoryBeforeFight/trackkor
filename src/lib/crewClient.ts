@@ -4,6 +4,8 @@
  * (A묶음 검수 3번 피드백). track_crew_on이 꺼져 있거나 CREW_SERVER_READY가 false면
  * (지금은 항상 false) 무조건 가짜 서버를 씁니다 — 실제 서버로는 어떤 경우에도 안 나갑니다. */
 import type { AuthState } from "./storage";
+import type { EnsureTokenResult } from "./supabase";
+import { forceRefreshToken as realForceRefreshToken, sendMagicLink as realSendMagicLink } from "./supabase";
 import {
   CREW_ERROR_CODES,
   CREW_FEATURE_KEY,
@@ -25,14 +27,17 @@ import {
   crewSetTier as realCrewSetTier,
   clearTierReportState,
   decideTierReport,
+  emailLinkBoxVisible,
   getCrewDemoFault,
   getCrewDemoNick,
   getCrewDemoScenario,
   isAnonymousSession,
   isCrewFeatureOn,
   isTierReportOn,
+  linkEmailToAnonymous as realLinkEmailToAnonymous,
   loadTierReportState,
   saveTierReportState,
+  shouldCleanupOldAnonCrew,
   shouldReportTier,
   signInAnonymously as realSignInAnonymously,
   tierReportPayload,
@@ -45,6 +50,7 @@ import {
   type CrewSummary,
   type CrewTransportCode,
   type KnownCrewErrorCode,
+  type LinkEmailResult,
   type SignInAnonymouslyResult,
   type TierReportAttempt,
   type TierReportPayload,
@@ -54,13 +60,16 @@ import {
   CREW_DEMO_SCENARIOS,
   crewFakeCreate,
   crewFakeDelete,
+  crewFakeForceRefresh,
   crewFakeGet,
   crewFakeJoin,
   crewFakeKick,
   crewFakeLeave,
+  crewFakeLinkEmailToAnonymous,
   crewFakePreview,
   crewFakeRegenerateInvite,
   crewFakeRename,
+  crewFakeSendMagicLink,
   crewFakeSetTier,
   crewFakeSignInAnonymously,
   resetCrewFake,
@@ -173,6 +182,22 @@ export function crewDelete(A: AuthState, crewId: string): Promise<void> {
 export function signInAnonymously(): Promise<SignInAnonymouslyResult> {
   return useReal() ? realSignInAnonymously() : crewFakeSignInAnonymously();
 }
+export function linkEmailToAnonymous(A: AuthState, email: string): Promise<LinkEmailResult> {
+  return useReal() ? realLinkEmailToAnonymous(A, email) : crewFakeLinkEmailToAnonymous(A, email);
+}
+/** 앱으로 돌아왔을 때(visibilitychange) "메일의 링크를 눌렀는지" 확인하려고 강제로 세션을
+ * 새로 받습니다. 갱신 토큰은 한 번만 쓸 수 있어서, 실제 모드에서는 반드시 supabase.ts의
+ * ensureToken 중복방지 캐시를 거치는 forceRefreshToken을 그대로 씁니다(직접 새 fetch를
+ * 만들면 동시에 두 번 갱신될 수 있음). */
+export function forceRefreshSession(A: AuthState): Promise<EnsureTokenResult> {
+  return useReal() ? realForceRefreshToken(A) : crewFakeForceRefresh(A);
+}
+/** "이미 쓰는 메일 → 로그인할까요?" 확인 뒤 기존 계정으로 보내는 로그인 메일 — real
+ * sendMagicLink는 운영 Supabase를 그대로 쓰고(코스 랭킹 로그인과 같은 길), demo/off에서는
+ * 가짜로 대신해 실제 메일 전송망을 타지 않습니다. */
+export function sendLoginMail(email: string): Promise<void> {
+  return useReal() ? realSendMagicLink(email).then(() => undefined) : crewFakeSendMagicLink(email);
+}
 /** 크루를 만들거나 참여하려면 세션(토큰)이 있어야 합니다 — 이미 있으면(메일이든 익명이든)
  * 그대로 쓰고, 아예 없을 때만 새로 익명 로그인합니다. 호출부가 성공 시 그 A를 mutateA로
  * 반영해야 합니다(이 함수 자체는 React 상태를 모름). */
@@ -195,11 +220,14 @@ export {
   crewNameError,
   crewNicknameError,
   decideTierReport,
+  emailLinkBoxVisible,
+  getCrewDemoFault,
   isAnonymousSession,
   isCrewFeatureOn,
   isTierReportOn,
   loadTierReportState,
   saveTierReportState,
+  shouldCleanupOldAnonCrew,
   shouldReportTier,
   tierReportPayload,
 };
@@ -214,6 +242,7 @@ export type {
   CrewSummary,
   CrewTransportCode,
   KnownCrewErrorCode,
+  LinkEmailResult,
   SignInAnonymouslyResult,
   TierReportAttempt,
   TierReportPayload,

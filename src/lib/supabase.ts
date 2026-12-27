@@ -181,6 +181,15 @@ export function ensureToken(A: AuthState): Promise<EnsureTokenResult> {
   return p;
 }
 
+/** ensureToken의 "만료 임박 아니면 그대로" 단축 경로를 건너뛰고 강제로 갱신을 시도합니다
+ * (D3) — 익명 사용자가 메일 연결 링크를 눌렀는지, 앱으로 돌아왔을 때(visibilitychange)
+ * 확인하려면 "지금 쥔 토큰이 아직 유효한가"가 아니라 "서버가 새로 주는 토큰의 is_anonymous가
+ * 바뀌었는가"를 봐야 해서입니다. exp만 0으로 바꿔 보내고, 실제 갱신/중복 방지는 ensureToken의
+ * refreshing/consumedRefresh 캐시를 그대로 거치므로 동시에 두 번 갱신되지 않습니다. */
+export function forceRefreshToken(A: AuthState): Promise<EnsureTokenResult> {
+  return ensureToken({ ...A, exp: 0 });
+}
+
 /* --- 매직링크 해시 처리 ---
    매직링크는 #access_token=... 으로 돌아옵니다.
    해시 라우터가 모르는 경로로 보고 홈으로 떨어뜨리면 토큰이
