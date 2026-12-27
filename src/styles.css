@@ -558,4 +558,83 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .crewexcept h1{font-size:22px;font-weight:800;margin:0 0 8px;line-height:1.4}
 .crewexcept p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 24px;max-width:300px}
 .crewexcept .btnrow{display:flex;gap:8px;width:100%;max-width:300px}
+
+/* 크루 화면(SPEC v1.4 §6) */
+.crewscreen>*+*{margin-top:22px}
+.offlineband{background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;text-align:center;
+  border-radius:12px;padding:10px 14px;margin-bottom:22px}
+.crewhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.crewhead h2{font-size:24px;font-weight:800;margin:0}
+.crewhead .cnt{font-size:14px;font-weight:600;color:var(--muted);margin:2px 0 0}
+.menubtn{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;
+  color:var(--fg);border-radius:12px}
+.crewtodo{background:var(--surface);border-radius:18px;padding:14px 16px}
+.crewtodo>*+*{margin-top:10px}
+.crewtodo .t{font-size:15px;font-weight:700;margin:0}
+.crewtodo .d{font-size:14px;color:var(--muted);margin:0}
+.crewtodo .fine{font-size:13px;color:var(--muted);margin:0}
+.crewbtnrow{display:flex;gap:10px}
+.crewbtnrow .btn{flex:1;min-height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
+.tierdist{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 4px}
+.tierdist .cell{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.tierdist .cell img{width:46px;height:46px;object-fit:contain}
+.tierdist .cell b{font-size:13px;font-weight:600;color:var(--muted)}
+.tierdist .cell span{font-size:16px;font-weight:800}
+.tierdist .cell.zero span{color:var(--muted);font-weight:600}
+.tierdist .cell.zero img{filter:brightness(0) invert(1);opacity:.15}
+@media (prefers-color-scheme: light){
+  .tierdist .cell.zero img{filter:brightness(0);opacity:.13}
+}
+.crewsection .h{font-size:13px;font-weight:700;color:var(--muted);margin:0 0 4px}
+.promorow{display:flex;align-items:center;justify-content:space-between;min-height:48px;gap:10px}
+.promorow .nick{font-size:15px;font-weight:700}
+.promorow .chg{font-size:14px;font-weight:700}
+.promorow .chg i{color:var(--muted);font-style:normal;margin:0 2px}
+.crewrow{display:flex;align-items:center;gap:10px;min-height:56px}
+.crewrow img{flex:none;width:40px;height:40px;object-fit:contain}
+.crewrow.resting img{filter:grayscale(1);opacity:.5}
+.crewrow.notier img{filter:brightness(0) invert(1);opacity:.15}
+@media (prefers-color-scheme: light){
+  .crewrow.notier img{filter:brightness(0);opacity:.13}
+}
+.crewrow .nick{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:700}
+.crewrow .nick .me{display:inline-block;margin-left:6px;font-size:13px;font-weight:700;background:var(--surface-2);
+  border-radius:6px;padding:2px 6px;vertical-align:1px}
+.crewrow .t{flex:none;font-size:15px;font-weight:700}
+.crewrow .t.mut{font-size:14px;font-weight:600;color:var(--muted)}
+.crewsection .more{display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--muted);font-size:14px;font-weight:700;width:100%}
+.crewalone{background:var(--surface);border-radius:18px;padding:16px}
+.crewalone .t{font-size:16px;font-weight:800;margin:0 0 6px}
+.crewalone .d{font-size:14px;color:var(--muted);margin:0 0 14px}
+.crewalone .crewsection{margin-top:16px}
+
+/* 크루 메뉴·내보내기 목록 시트(§7) */
+.crewmenu{display:flex;flex-direction:column}
+.crewmenu button{min-height:54px;display:flex;align-items:center;font-size:16px;font-weight:700;
+  border-top:1px solid var(--line);text-align:left}
+.crewmenu>:first-child{border-top:none}
+.crewmenu .item{border-top:1px solid var(--line)}
+.crewmenu .item button{border-top:none;min-height:40px}
+.crewmenu .item .fine{color:var(--muted);font-size:13px;margin:0 0 10px}
+.crewmenu button.err{color:var(--err)}
+.crewkicklist .row{display:flex;align-items:center;justify-content:space-between;min-height:54px;
+  border-top:1px solid var(--line);gap:10px}
+.crewkicklist .row:first-child{border-top:none}
+.crewkicklist .nick{font-size:16px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crewkicklist .kick{flex:none;color:var(--err);font-size:14px;font-weight:700;min-height:44px;padding:0 4px}
+
+/* 확인 창(§7) — 가운데, role="alertdialog" */
+.confirmscrim{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;
+  justify-content:center;padding:20px;z-index:60}
+.confirm{background:var(--surface);border-radius:24px;padding:22px 20px 18px;width:100%;max-width:340px}
+.confirm h3{font-size:17px;font-weight:800;margin:0 0 8px}
+.confirm p{font-size:14.5px;color:var(--muted);line-height:1.5;margin:0 0 18px}
+.confirm .row{display:flex;gap:10px}
+.confirm .row .btn{flex:1;min-height:48px;border-radius:14px;font-size:15px}
+.confirm .row .btn.danger{background:var(--err);color:var(--err-fg)}
+
+/* 전역 알림(토스트, 2초) */
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
+  background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;padding:12px 18px;border-radius:999px;
+  max-width:calc(100% - 40px);text-align:center;z-index:70;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .crewexcept .btnrow .btn{flex:1}

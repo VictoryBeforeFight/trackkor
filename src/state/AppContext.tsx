@@ -8,7 +8,7 @@ import {
   loadCourses as sbLoadCourses, loadMe as sbLoadMe, consumeHash, signOut as sbSignOut, registerAuthPersist,
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
-import { ensureCrewDemoReady, isAnonymousSession, isDemoAuthState } from "../lib/crewClient";
+import { ensureCrewDemoReady, isAnonymousSession, isDemoAuthState, type CrewMember, type CrewState } from "../lib/crewClient";
 import { isLoggedOut } from "../lib/screenStates";
 
 /** 가짜(검수용) 익명 세션은 진짜 로그인 저장 자리(track_auth_v1)에 저장하면 안 됩니다 —
@@ -41,6 +41,11 @@ export type SheetState =
   | { type: "photoUnreadable" }
   | { type: "cardChoice" }
   | { type: "crewCreate" }
+  | { type: "crewMenu"; crew: CrewState }
+  | { type: "crewRename"; crew: CrewState }
+  | { type: "crewConfirm"; crew: CrewState; action: "delete" | "leave" | "regenInvite" }
+  | { type: "crewKickList"; crew: CrewState }
+  | { type: "crewKickConfirm"; crew: CrewState; member: CrewMember }
   | null;
 
 export interface PromoteState {
@@ -69,6 +74,8 @@ interface Ctx {
   mutateA: (fn: (a: AuthState) => AuthState) => void;
   openSheet: (s: SheetState) => void;
   closeSheet: () => void;
+  toast: string | null;
+  showToast: (msg: string) => void;
   openPromote: (tier: NonNullable<ReturnType<typeof computeTier>>, isFirst: boolean) => void;
   closePromote: () => void;
   requestSeasonFinaleCheck: () => void;
@@ -118,6 +125,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const hashRef = useRef(hash);
   hashRef.current = hash;
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastSeqRef = useRef(0);
+  // 알림 2초(SPEC 공통) — 뒤이어 다른 알림이 오면 그 알림의 타이머만 유효하게(seq로 구분).
+  const showToast = useCallback((msg: string) => {
+    const seq = ++toastSeqRef.current;
+    setToast(msg);
+    setTimeout(() => { if (toastSeqRef.current === seq) setToast(null); }, 2000);
+  }, []);
   const [promote, setPromote] = useState<PromoteState | null>(null);
   const [seasonFinale, setSeasonFinale] = useState<Season | null>(null);
   const [seasonCheckPending, setSeasonCheckPending] = useState(0);
@@ -429,10 +444,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale,
       courseSlug, coName, coKm,
-      mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale,
+      mutateS, mutateA, openSheet, closeSheet, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale,
       afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
+    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

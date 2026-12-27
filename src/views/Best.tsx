@@ -3,9 +3,8 @@ import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse 
 import { decideRankBanner, isLoggedOut } from "../lib/screenStates";
 import { computeTier, TIER_ART } from "../lib/tier";
 import { crewErrorCode, crewGet, isAnonymousSession, isCrewFeatureOn, type CrewState } from "../lib/crewClient";
-import { crewInviteUrl } from "../lib/crewLink";
-import { LinkGlyph } from "../components/crewIcons";
 import CrewEmpty from "./CrewEmpty";
+import CrewScreen from "./CrewScreen";
 import type { AuthState } from "../lib/storage";
 
 function loggedOutForRanking(A: AuthState): boolean {
@@ -239,22 +238,6 @@ function RankBody() {
   );
 }
 
-/** 크루가 생긴 뒤 보여줄 임시 상자 — 크루 화면 자체(SPEC §6)는 C묶음이라 아직 없습니다.
- * "만들기/초대받기는 되는데 그 뒤가 없다"는 빈 경험을 피하려고, 있는 정보(이름·인원·초대
- * 링크)만 분명히 "곧 추가돼요"라고 밝히고 보여줍니다(CLAUDE.md: 시안은 시안이라고 명시). */
-function CrewStub({ crew }: { crew: CrewState }) {
-  return (
-    <div className="card">
-      <h3>{crew.name}</h3>
-      <p className="sub" style={{ margin: "0 0 10px" }}>크루원 {crew.members.length}명</p>
-      <div className="crewdone">
-        <div className="box"><LinkGlyph /><span>{crewInviteUrl(crew.invite_token)}</span></div>
-      </div>
-      <p className="hint">자세한 크루 화면은 곧 추가돼요. 지금은 초대 링크만 확인할 수 있어요.</p>
-    </div>
-  );
-}
-
 /** crewGet 실패(연결 문제)와 "크루 없음"(null)을 구분해서 보여줍니다 — 검수 피드백: 전에는
  * 실패해도 그냥 "아직 크루가 없어요"가 떠서, 크루가 있는 사람도 없는 것처럼 보였습니다. */
 function CrewLoadError({ offline, onRetry }: { offline: boolean; onRetry: () => void }) {
@@ -275,7 +258,11 @@ function CrewLoadError({ offline, onRetry }: { offline: boolean; onRetry: () => 
   );
 }
 
-type CrewLoad = { k: "loading" } | { k: "ok"; crew: CrewState | null } | { k: "error"; offline: boolean };
+type CrewLoad = { k: "loading" } | { k: "ok"; crew: CrewState | null; offline: boolean } | { k: "error"; offline: boolean };
+
+// 크루 상태를 바꿀 수 있는 시트들 — 이 중 하나가 닫히면 크루 정보를 다시 받습니다(이름 변경,
+// 삭제, 나가기, 내보내기, 링크 다시 만들기 모두 여기서 나옵니다).
+const CREW_MUTATING_SHEETS = new Set(["crewCreate", "crewMenu", "crewRename", "crewConfirm", "crewKickConfirm"]);
 
 function CrewOrCourse() {
   const { A, sheet } = useApp();
@@ -296,12 +283,15 @@ function CrewOrCourse() {
     crewGet(A).then(
       (c) => {
         if (reqRef.current !== myReq) return;
-        setLoad({ k: "ok", crew: c });
+        setLoad({ k: "ok", crew: c, offline: false });
         if (!autoApplied) { setTab(c ? "crew" : "course"); setAutoApplied(true); }
       },
       (e: unknown) => {
         if (reqRef.current !== myReq) return;
-        setLoad((prev) => (prev.k === "ok" && uidRef.current === forUid ? prev : { k: "error", offline: crewErrorCode(e) === "offline" }));
+        const offline = crewErrorCode(e) === "offline";
+        // 이미 받아 둔 정보가 있으면(같은 사람 기준) 지우지 않고, 오프라인 실패일 때만 "오래된
+        // 정보" 띠를 켭니다(SPEC v1.4 §6 오프라인 띠) — 서버 오류 등 다른 실패는 조용히 둡니다.
+        setLoad((prev) => (prev.k === "ok" && uidRef.current === forUid ? { ...prev, offline } : { k: "error", offline }));
         if (!autoApplied) setAutoApplied(true);
       },
     );
@@ -328,9 +318,9 @@ function CrewOrCourse() {
   // 크루 만들기 시트가 닫힐 때만 다시 받습니다(그 전에는 열려 있었다는 것으로 판단) — 다른
   // 시트를 여닫을 때마다 다시 받던 버그를 좁힌 것입니다(검수 피드백).
   useEffect(() => {
-    const wasCreateSheet = prevSheetTypeRef.current === "crewCreate";
+    const wasMutatingSheet = !!prevSheetTypeRef.current && CREW_MUTATING_SHEETS.has(prevSheetTypeRef.current);
     prevSheetTypeRef.current = sheet?.type;
-    if (wasCreateSheet && !sheet) reload(uidRef.current);
+    if (wasMutatingSheet && !sheet) reload(uidRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
 
@@ -344,7 +334,7 @@ function CrewOrCourse() {
       {tab === "crew" ? (
         load.k === "loading" ? <div className="empty">불러오는 중이에요…</div>
         : load.k === "error" ? <CrewLoadError offline={load.offline} onRetry={() => reload(uidRef.current)} />
-        : load.crew ? <CrewStub crew={load.crew} /> : <CrewEmpty />
+        : load.crew ? <CrewScreen crew={load.crew} offline={load.offline} /> : <CrewEmpty />
       ) : (
         <RankBody />
       )}

@@ -27,6 +27,11 @@ import CardPreviewSheet from "./sheets/CardPreviewSheet";
 import PhotoUnreadableSheet from "./sheets/PhotoUnreadableSheet";
 import CardChoiceSheet from "./sheets/CardChoiceSheet";
 import CrewCreateSheet from "./sheets/CrewCreateSheet";
+import CrewMenuSheet from "./sheets/CrewMenuSheet";
+import CrewRenameSheet from "./sheets/CrewRenameSheet";
+import CrewKickListSheet from "./sheets/CrewKickListSheet";
+import CrewConfirmSheet from "./sheets/CrewConfirmSheet";
+import CrewKickConfirmSheet from "./sheets/CrewKickConfirmSheet";
 import CrewInvite from "./views/CrewInvite";
 import { crewTokenFromHash } from "./lib/crewLink";
 
@@ -60,6 +65,11 @@ function SheetHost() {
     case "photoUnreadable": return <PhotoUnreadableSheet />;
     case "cardChoice": return <CardChoiceSheet />;
     case "crewCreate": return <CrewCreateSheet />;
+    case "crewMenu": return <CrewMenuSheet crew={sheet.crew} />;
+    case "crewRename": return <CrewRenameSheet crew={sheet.crew} />;
+    case "crewKickList": return <CrewKickListSheet crew={sheet.crew} />;
+    case "crewConfirm": return <CrewConfirmSheet crew={sheet.crew} action={sheet.action} />;
+    case "crewKickConfirm": return <CrewKickConfirmSheet crew={sheet.crew} member={sheet.member} />;
     default: return null;
   }
 }
@@ -73,6 +83,14 @@ function SaveFailBanner() {
       <button type="button" style={{ color: "inherit", fontWeight: 700, textDecoration: "underline" }} onClick={() => openSheet({ type: "data" })}>내보내기</button>로 백업해 주세요.
     </div>
   );
+}
+
+/** 전역 알림(2초, SPEC 공통) — 시트(SheetHost)가 Best.tsx와 형제라 그쪽 state에 못 닿아서
+ * 여기 Shell에 한 번 둡니다. */
+function Toast() {
+  const { toast } = useApp();
+  if (!toast) return null;
+  return <div className="toast" role="status">{toast}</div>;
 }
 
 function Shell() {
@@ -89,6 +107,7 @@ function Shell() {
       <div className="app">
         <CrewInvite token={inviteToken} />
         <div id="modal"><SheetHost /></div>
+        <Toast />
       </div>
     );
   }
@@ -109,6 +128,7 @@ function Shell() {
       <div id="modal"><SheetHost /></div>
       {promote && <PromoteOverlay grade={promote.tier.grade} score={promote.tier.score} isFirst={promote.isFirst} />}
       {!promote && seasonFinale && <SeasonFinaleOverlay season={seasonFinale} />}
+      <Toast />
     </div>
   );
 }
