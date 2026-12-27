@@ -94,6 +94,12 @@ function getHash(): string {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  // 크루 기능 검수/시험용(?crewDemo=/?crewFault=/?crewNick=) — 가짜 서버 상태를 이 컴포넌트의
+  // "첫 렌더" 때(useEffect가 아니라 lazy initializer로) 맞춰 둡니다. useEffect로 두면 자식
+  // 화면의 useEffect가 부모보다 먼저 실행돼(React는 자식 effect → 부모 effect 순서), 크루
+  // 화면이 마운트되자마자 crewGet을 부르면 시나리오가 준비되기 전이라 "크루 없음"이 나옵니다
+  // (검수 피드백). lazy initializer는 렌더 중에, 자식이 그려지기도 전에 한 번 실행됩니다.
+  useState(() => { ensureCrewDemoReady(); return null; });
   const [S, setS] = useState<AppStorage>(() => loadStorage());
   const [A, setA] = useState<AuthState>(() => loadAuth());
   const aRef = useRef(A);
@@ -153,16 +159,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
     });
   }, [mutateA]);
-
-  // 크루 기능 검수/시험용(?crewDemo=/?crewFault=/?crewNick=) — 가짜 서버 상태를 맞추고,
-  // "이미 닉네임을 정한 사람" 상태는 주소만으로 열어볼 수 있어야 하므로 A.nick에 반영합니다.
-  // setA만 쓰고 saveAuth/mutateA는 쓰지 않습니다 — 가짜 세션 값이라 진짜 로그인 저장 자리
-  // (track_auth_v1)에 남기면 안 됩니다(검수 피드백).
-  useEffect(() => {
-    const { forcedNick } = ensureCrewDemoReady();
-    if (forcedNick != null) setA((a) => ({ ...a, nick: forcedNick }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const openSheet = useCallback((s: SheetState) => setSheet(s), []);
   const closeSheet = useCallback(() => {

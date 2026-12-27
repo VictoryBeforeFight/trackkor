@@ -3,13 +3,16 @@ import {
   CREW_FEATURE_KEY,
   CREW_SERVER_READY,
   crewBackendMode,
+  crewCreate,
   crewGet,
+  crewNickOf,
   ensureCrewDemoReady,
   isDemoAuthState,
   signInAnonymously,
 } from "./crewClient";
 import { peekCrewFake, resetCrewFake } from "./crewFake";
 import { ensureToken, loadMe } from "./supabase";
+import type { AuthState } from "./storage";
 
 function fakeLocalStorage() {
   const m = new Map<string, string>();
@@ -84,15 +87,34 @@ describe("ensureCrewDemoReady", () => {
     const s = peekCrewFake();
     expect(s?.members[0].is_leader).toBe(true);
   });
-  it("?crewNick=값이 있으면 forcedNick으로 돌려줌(검수 피드백 7번 — 주소만으로 '이미 닉네임 있는 사람' 열기)", () => {
+  it("?crewNick=값이 있으면 crewNickOf가 A.nick 대신 그 값을 돌려줌(검수 피드백 7번 — 주소만으로 '이미 닉네임 있는 사람' 열기)", () => {
     (globalThis as any).location = { search: "?crewDemo=invite-preview&crewNick=기존닉" };
-    const { forcedNick } = ensureCrewDemoReady();
-    expect(forcedNick).toBe("기존닉");
+    ensureCrewDemoReady();
+    expect(crewNickOf({})).toBe("기존닉");
+    expect(crewNickOf({ nick: "진짜닉" })).toBe("기존닉"); // 가짜 값이 진짜 A.nick보다 우선
   });
-  it("?crewNick=이 없으면 forcedNick은 null", () => {
+  it("?crewNick=이 없으면 crewNickOf는 A.nick을 그대로 돌려줌", () => {
     (globalThis as any).location = { search: "?crewDemo=invite-preview" };
-    const { forcedNick } = ensureCrewDemoReady();
-    expect(forcedNick).toBeNull();
+    ensureCrewDemoReady();
+    expect(crewNickOf({ nick: "진짜닉" })).toBe("진짜닉");
+    expect(crewNickOf({})).toBeUndefined();
+  });
+  it("A.nick에는 직접 쓰지 않음 — 가짜 닉네임이 진짜 로그인 저장 자리로 샐 수 없음(검수 피드백)", () => {
+    (globalThis as any).location = { search: "?crewDemo=invite-preview&crewNick=기존닉" };
+    const before: AuthState = { token: "mail-tok", nick: null };
+    ensureCrewDemoReady();
+    expect(before.nick).toBeNull(); // ensureCrewDemoReady가 기존 AuthState 객체를 건드리지 않음
+  });
+  it("crewCreate 등 가짜 서버로 가는 요청에는 ?crewNick= 값이 A.nick 대신 들어가지만, 원본 A는 그대로", async () => {
+    (globalThis as any).location = { search: "?crewDemo=none&crewNick=기존닉" };
+    resetCrewFake("none");
+    ensureCrewDemoReady();
+    const A: AuthState = { token: "tok", nick: null };
+    const r = await crewCreate(A, "새크루", "입력창에쓴닉"); // nickname 인자는 A.nick이 있으면 무시됨
+    expect(r.name).toBe("새크루");
+    const got = peekCrewFake();
+    expect(got?.members[0].nickname).toBe("기존닉"); // 입력창 값이 아니라 crewNick 값으로 생성됨
+    expect(A.nick).toBeNull(); // 원본 A 객체는 안 바뀜 — saveAuth로 새어나갈 값이 없음
   });
 });
 

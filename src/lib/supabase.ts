@@ -164,7 +164,13 @@ export function ensureToken(A: AuthState): Promise<EnsureTokenResult> {
   if (A.exp && Date.now() < A.exp - 60000) return Promise.resolve({ ok: true, A });
   if (!A.refresh) return Promise.resolve({ ok: false, A: signOut(), reason: "invalid" });
   const already = consumedRefresh.get(A.refresh);
-  if (already) return Promise.resolve(already);
+  if (already) {
+    // 캐시된 결과 자체가 오래전에 받은 거라 이미 만료됐을 수 있습니다(앱을 오래 켜 둔 경우 —
+    // 검수 피드백). 그대로 돌려주지 말고 그 세션으로 ensureToken을 이어가서, 필요하면 그
+    // 세션의 (새) refresh 토큰으로 한 번 더 갱신하게 합니다.
+    if (!already.ok) return Promise.resolve(already);
+    return ensureToken(already.A);
+  }
   const inflight = refreshing.get(A.refresh);
   if (inflight) return inflight;
   const key = A.refresh;

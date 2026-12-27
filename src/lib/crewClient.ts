@@ -85,16 +85,17 @@ export function isDemoAuthState(A: AuthState): boolean {
 }
 
 let demoInited = false;
-/** demo 모드에서 ?crewDemo=/?crewFault=를 가짜 서버에 반영 — AppContext 부팅 때 한 번
- * 부르면 됨. real 모드면 아무것도 안 하고 forcedNick도 항상 null.
- *
- * forcedNick: ?crewNick=<값>이 있으면 그 값을 돌려줍니다 — "이미 닉네임을 정한 사람" 상태를
- * 주소만으로 열어볼 수 있어야 한다는 검수 피드백 때문입니다. 이 값을 AuthState.nick에 반영하는
- * 건 AppContext의 몫이고(크루 화면이 A.nick을 보고 판단하므로), 그때도 saveAuth로 저장하면
- * 안 됩니다 — 가짜 세션이라 진짜 로그인 저장 자리를 건드리면 안 됩니다(검수 피드백 5번과 같은
- * 이유). */
-export function ensureCrewDemoReady(): { forcedNick: string | null } {
-  if (useReal()) return { forcedNick: null };
+// ?crewNick=<값> — "이미 닉네임을 정한 사람" 상태를 주소만으로 열어볼 수 있어야 한다는
+// 검수 피드백. A.nick에 직접 써 넣지 않습니다 — 넣으면 (a) 부팅 체인 마지막의
+// merged = {...prev, nick: a4.nick}이 그 값을 지워 버리고, (b) 메일 로그인 상태에서 이
+// 값을 쓰면 isDemoAuthState가 익명 세션만 걸러내므로 다음 saveAuth 때 가짜 닉네임이
+// track_auth_v1에 그대로 저장돼 버립니다(둘 다 검수 피드백). 그래서 따로 들고 있다가
+// crewNickOf()로만 노출합니다 — 크루 쪽 코드는 전부 A.nick 대신 이걸 써야 합니다.
+let demoNick: string | null = null;
+/** demo 모드에서 ?crewDemo=/?crewFault=/?crewNick=을 가짜 서버에 반영 — AppContext 부팅
+ * 때 한 번 부르면 됨. real 모드면 아무것도 안 함(demoNick도 null로 비움). */
+export function ensureCrewDemoReady(): void {
+  if (useReal()) { demoNick = null; return; }
   const scenario = getCrewDemoScenario() as CrewDemoScenario | null;
   if (scenario) {
     resetCrewFake(scenario);
@@ -103,7 +104,19 @@ export function ensureCrewDemoReady(): { forcedNick: string | null } {
   }
   demoInited = true;
   setCrewFakeFault(getCrewDemoFault());
-  return { forcedNick: getCrewDemoNick() };
+  demoNick = getCrewDemoNick();
+}
+/** 크루 쪽에서 "지금 내 닉네임"을 볼 때 쓰는 단일 지점 — ?crewNick= 가짜 닉네임이 있으면
+ * 그걸 먼저 보고, 없으면 진짜 A.nick을 봅니다. 화면도 A.nick을 직접 보지 말고 이 함수를
+ * 써야 "이미 닉네임 있는 사람" 데모가 실제로 그렇게 보입니다(검수 피드백). */
+export function crewNickOf(A: AuthState): string | undefined {
+  return demoNick ?? A.nick ?? undefined;
+}
+// 가짜 서버로 넘길 때만 A.nick 자리에 crewNickOf를 섞어 넣습니다 — 진짜 A 객체 자체는
+// 절대 안 건드립니다(그래서 저장될 일도 없음). 실제 서버 모드에서는 demoNick이 항상
+// null이라 이 함수를 거쳐도 원래 A와 같습니다.
+function withDemoNick(A: AuthState): AuthState {
+  return useReal() ? A : { ...A, nick: crewNickOf(A) ?? null };
 }
 
 export function crewPreview(inviteToken: string): Promise<CrewPreview | null> {
@@ -113,10 +126,10 @@ export function crewGet(A: AuthState): Promise<CrewState | null> {
   return useReal() ? realCrewGet(A) : crewFakeGet(A);
 }
 export function crewCreate(A: AuthState, name: string, nickname: string): Promise<CrewSummary> {
-  return useReal() ? realCrewCreate(A, name, nickname) : crewFakeCreate(A, name, nickname);
+  return useReal() ? realCrewCreate(A, name, nickname) : crewFakeCreate(withDemoNick(A), name, nickname);
 }
 export function crewJoin(A: AuthState, inviteToken: string, nickname: string): Promise<CrewJoinResult> {
-  return useReal() ? realCrewJoin(A, inviteToken, nickname) : crewFakeJoin(A, inviteToken, nickname);
+  return useReal() ? realCrewJoin(A, inviteToken, nickname) : crewFakeJoin(withDemoNick(A), inviteToken, nickname);
 }
 export function crewRename(A: AuthState, crewId: string, name: string): Promise<void> {
   return useReal() ? realCrewRename(A, crewId, name) : crewFakeRename(A, crewId, name);

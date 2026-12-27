@@ -168,6 +168,31 @@ describe("ensureToken", () => {
     expect(r2.ok && r2.A.token).toBe(newToken);
   });
 
+  it("캐시된(이미 소비된) 세션도 시간이 지나 만료되면 그대로 돌려주지 않고 다시 갱신함(검수 피드백 — 앱을 오래 켜 둔 경우)", async () => {
+    const expiredA = freshExpired();
+    const token1 = fakeJwt({ sub: "u1" });
+    const token2 = fakeJwt({ sub: "u1" });
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true, status: 200,
+      json: () => Promise.resolve({ access_token: token1, refresh_token: "r1-" + expiredA.refresh, expires_in: 3600 }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const r1 = await ensureToken(expiredA);
+    expect(r1.ok && r1.A.token).toBe(token1);
+
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000); // 2시간 경과 — token1도 이제 만료.
+    fetchMock.mockResolvedValueOnce({
+      ok: true, status: 200,
+      json: () => Promise.resolve({ access_token: token2, refresh_token: "r2", expires_in: 3600 }),
+    });
+    // 같은(옛) A 객체로 또 부름 — consumedRefresh에는 r1-전용 캐시(이제 만료된 token1)만 있음.
+    const r2 = await ensureToken(expiredA);
+    vi.useRealTimers();
+    expect(fetchMock).toHaveBeenCalledTimes(2); // 한 번 더 네트워크를 탐.
+    expect(r2.ok && r2.A.token).toBe(token2);
+  });
+
   it("서로 다른 두 계정을 동시에 갱신해도 섞이지 않음(검수 피드백 1번 — refresh 토큰별로 묶임)", async () => {
     const anonA: AuthState = { token: "anon-old", refresh: "anon-r0", exp: Date.now() - 1000, uid: "anon1" };
     const mailA: AuthState = { token: "mail-old", refresh: "mail-r0", exp: Date.now() - 1000, uid: "mail1" };
