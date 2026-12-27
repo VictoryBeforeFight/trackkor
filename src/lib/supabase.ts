@@ -60,14 +60,17 @@ export function sbGet(path: string, A: AuthState, useToken?: boolean): Promise<a
   return fetch(sbUrl(path), { headers: sbHead(A, useToken) }).then(sbJson);
 }
 
-export function jwtSub(t: string): string | null {
+export function jwtClaims(t: string): any | null {
   try {
     let b = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
     while (b.length % 4) b += "=";
-    return JSON.parse(atob(b)).sub;
+    return JSON.parse(atob(b));
   } catch {
     return null;
   }
+}
+export function jwtSub(t: string): string | null {
+  return jwtClaims(t)?.sub ?? null;
 }
 export function setSession(A: AuthState, j: any): AuthState {
   const next: AuthState = { ...A };
@@ -80,21 +83,58 @@ export function setSession(A: AuthState, j: any): AuthState {
 export function signOut(): AuthState {
   return {};
 }
-export function ensureToken(A: AuthState): Promise<{ ok: boolean; A: AuthState }> {
-  if (!A.token) return Promise.resolve({ ok: false, A });
+
+/** 갱신된 세션(새 access/refresh 토큰)이 나올 때마다 한 번 불립니다 — AppContext가 부팅 때
+ * 등록해서, ensureToken이 백그라운드에서 갱신한 토큰도 화면 상태/저장소에 바로 반영되게 합니다.
+ * 이게 없으면(갱신 호출부가 반환값을 따로 챙기지 않으면) Supabase의 refresh 토큰은 한 번만
+ * 쓸 수 있어서, 새 토큰을 저장 안 한 채 다음 요청이 옛 토큰으로 다시 갱신을 시도하다 세션
+ * 전체가 끝납니다(특히 되돌릴 계정이 없는 익명 로그인에서 치명적). */
+let authPersist: ((a: AuthState) => void) | null = null;
+export function registerAuthPersist(fn: ((a: AuthState) => void) | null): void {
+  authPersist = fn;
+}
+
+export type EnsureTokenReason = "no_session" | "invalid" | "offline" | "rate_limited" | "server";
+export interface EnsureTokenResult {
+  ok: boolean;
+  A: AuthState;
+  reason?: EnsureTokenReason;
+}
+// 동시에 여러 곳(예: crewGet + submitRecord)에서 부르면 갱신은 한 번만 보내고 그 결과를
+// 같이 씁니다 — refresh 토큰은 한 번만 쓸 수 있어서, 따로따로 보내면 뒤에 보낸 쪽이 실패해요.
+let refreshing: Promise<EnsureTokenResult> | null = null;
+async function refreshToken(A: AuthState): Promise<EnsureTokenResult> {
+  let res: Response;
+  try {
+    res = await fetch(sbUrl("/auth/v1/token?grant_type=refresh_token"), {
+      method: "POST",
+      headers: { apikey: SB_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: A.refresh }),
+    });
+  } catch {
+    // 네트워크 자체가 끊긴 경우 — 서버가 뭐라고 답했는지 모르니 세션은 그대로 두고
+    // "인터넷 끊김"으로만 봅니다. 여기서 로그아웃시키면 안 됩니다.
+    return { ok: false, A, reason: "offline" };
+  }
+  if (res.status === 429) return { ok: false, A, reason: "rate_limited" };
+  if (res.status >= 500) return { ok: false, A, reason: "server" };
+  // refresh 토큰 자체가 틀렸다고(invalid_grant 등, 보통 4xx) 서버가 확실히 답했을 때만 로그아웃.
+  if (!res.ok) return { ok: false, A: signOut(), reason: "invalid" };
+  const j = await res.json().catch(() => null);
+  if (!j || !j.access_token) return { ok: false, A: signOut(), reason: "invalid" };
+  const next = setSession(A, j);
+  authPersist?.(next);
+  return { ok: true, A: next };
+}
+export function ensureToken(A: AuthState): Promise<EnsureTokenResult> {
+  if (!A.token) return Promise.resolve({ ok: false, A, reason: "no_session" });
   if (A.exp && Date.now() < A.exp - 60000) return Promise.resolve({ ok: true, A });
-  if (!A.refresh) return Promise.resolve({ ok: false, A: signOut() });
-  return fetch(sbUrl("/auth/v1/token?grant_type=refresh_token"), {
-    method: "POST",
-    headers: { apikey: SB_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: A.refresh }),
-  })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((j) => {
-      if (!j || !j.access_token) return { ok: false, A: signOut() };
-      return { ok: true, A: setSession(A, j) };
-    })
-    .catch(() => ({ ok: false, A }));
+  if (!A.refresh) return Promise.resolve({ ok: false, A: signOut(), reason: "invalid" });
+  if (refreshing) return refreshing;
+  refreshing = refreshToken(A).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
 }
 
 /* --- 매직링크 해시 처리 ---
@@ -147,9 +187,14 @@ export function loadBoard(courseSlug: string): Promise<BoardRow[]> {
     {}
   ).then((rows) => rows || []);
 }
+function ensureTokenErr(reason: EnsureTokenReason | undefined): Error {
+  return new Error(
+    reason === "invalid" || reason === "no_session" ? "세션이 만료됐어요. 다시 로그인해 주세요." : "잠시 후 다시 시도해 주세요."
+  );
+}
 export function createProfile(A: AuthState, nick: string): Promise<{ A: AuthState; nick: string }> {
-  return ensureToken(A).then(({ ok, A: a2 }) => {
-    if (!ok) throw new Error("세션이 만료됐어요. 다시 로그인해 주세요.");
+  return ensureToken(A).then(({ ok, A: a2, reason }) => {
+    if (!ok) throw ensureTokenErr(reason);
     return fetch(sbUrl("/rest/v1/profiles"), {
       method: "POST",
       headers: merge(sbHead(a2, true), { Prefer: "return=representation" }),
@@ -184,8 +229,8 @@ export interface SubmitPayload {
   was_edited?: boolean;
 }
 export function submitRecord(A: AuthState, course: Course, runId: string, f: SubmitPayload): Promise<any> {
-  return ensureToken(A).then(({ ok, A: a2 }) => {
-    if (!ok) throw new Error("세션이 만료됐어요. 다시 로그인해 주세요.");
+  return ensureToken(A).then(({ ok, A: a2, reason }) => {
+    if (!ok) throw ensureTokenErr(reason);
     return fetch(sbUrl("/rest/v1/records"), {
       method: "POST",
       headers: merge(sbHead(a2, true), { Prefer: "return=representation" }),

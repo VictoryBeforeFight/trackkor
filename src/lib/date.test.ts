@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addD, iso, isValidISODate, p2, parseD, todayISO, weekStart, weeksSince, inRange, DOW, monthStart, monthEnd, yearStart, yearEnd, monthsBetween } from "./date";
+import { addD, iso, isValidISODate, kstMonth, p2, parseD, todayISO, weekStart, weeksSince, inRange, DOW, monthStart, monthEnd, yearStart, yearEnd, monthsBetween } from "./date";
 
 describe("date.ts", () => {
   it("p2는 10 미만만 0을 붙인다", () => {
@@ -65,5 +65,14 @@ describe("date.ts", () => {
     expect(monthsBetween(parseD("2026-01-15"), parseD("2026-04-01"))).toBe(3);
     expect(monthsBetween(parseD("2025-11-01"), parseD("2026-02-01"))).toBe(3);
     expect(monthsBetween(parseD("2026-05-01"), parseD("2026-05-20"))).toBe(0);
+  });
+  it("kstMonth는 폰의 로컬 시간대와 무관하게 한국 시간(UTC+9) 기준 달을 돌려줌", () => {
+    // UTC 12/31 23:59 = KST 12/31 08:59(평소 때) — 아직 12월
+    expect(kstMonth(new Date("2026-12-31T14:59:00Z"))).toBe("2026-12");
+    // UTC 12/31 15:30 = KST 1/1 00:30 — 자정을 넘겨 1월로 (UTC 기준으로는 아직 12/31인데도)
+    expect(kstMonth(new Date("2026-12-31T15:30:00Z"))).toBe("2027-01");
+    // 월초 경계도 — UTC 1/31 15:00 = KST 2/1 00:00
+    expect(kstMonth(new Date("2026-01-31T15:00:00Z"))).toBe("2026-02");
+    expect(kstMonth(new Date("2026-01-31T14:59:00Z"))).toBe("2026-01");
   });
 });

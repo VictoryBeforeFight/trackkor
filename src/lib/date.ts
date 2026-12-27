@@ -61,3 +61,11 @@ export function weeksSince(dateStr: string, from: Date = new Date()): number {
   const days = Math.floor((from.getTime() - parseD(dateStr).getTime()) / 86400000);
   return Math.max(0, Math.floor(days / 7));
 }
+
+/** 폰의 로컬 시간대가 무엇이든 한국 시간(UTC+9, 서머타임 없음) 기준 "YYYY-MM"을 돌려줍니다.
+ * d.getTime()은 로컬 시간대와 무관하게 항상 UTC epoch이므로, 여기에 9시간을 더한 뒤
+ * UTC 필드로 읽으면 "한국 시간으로 쳤을 때의 달력 날짜"가 됩니다. */
+export function kstMonth(d: Date = new Date()): string {
+  const k = new Date(d.getTime() + 9 * 3600000);
+  return k.getUTCFullYear() + "-" + p2(k.getUTCMonth() + 1);
+}

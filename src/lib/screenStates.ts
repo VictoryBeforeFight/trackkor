@@ -17,6 +17,12 @@ export function decideTierViewState(
   return "normal";
 }
 
+/** 익명 로그인은 "메일로 로그인"이 아니라 크루에 들어가려고만 임시로 받은 계정이라, 코스
+ * 랭킹 화면(내 기록 올리기 CTA·설정의 계정 표시)에서는 그냥 로그아웃 상태처럼 보여야 합니다. */
+export function isLoggedOutForRanking(token: string | undefined, isAnonymous: boolean): boolean {
+  return !token || isAnonymous;
+}
+
 export type RankBannerState = "none" | "offline-with-cache" | "offline-empty";
 
 /** 랭킹 탭 위 오프라인 띠 — 네트워크 자체가 끊겼거나(online=false) 마지막 조회가

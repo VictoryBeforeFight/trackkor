@@ -1,7 +1,13 @@
 import { fmtTime } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
-import { decideRankBanner } from "../lib/screenStates";
+import { decideRankBanner, isLoggedOutForRanking } from "../lib/screenStates";
 import { computeTier, TIER_ART } from "../lib/tier";
+import { isAnonymousSession } from "../lib/crewClient";
+import type { AuthState } from "../lib/storage";
+
+function loggedOutForRanking(A: AuthState): boolean {
+  return isLoggedOutForRanking(A.token, isAnonymousSession(A));
+}
 import { useApp } from "../state/AppContext";
 import SeedBanner from "../components/SeedBanner";
 import { useEffect, useState } from "react";
@@ -104,7 +110,7 @@ function CalcCard() {
 
 function CtaBlock() {
   const { A, S, CO, online, boardError, courseSlug, openSheet } = useApp();
-  if (!A.token) {
+  if (loggedOutForRanking(A)) {
     return <div className="cta"><button className="btn" type="button" onClick={() => openSheet({ type: "auth" })}>로그인하고 내 기록 올리기</button><p className="note">메일로 링크만 받으면 돼요. 비밀번호는 없어요.</p></div>;
   }
   if (!A.nick) {
@@ -121,7 +127,7 @@ function Board() {
   const all = BOARD || [];
   const tier = S.bestTier || "all";
   const rows = tier === "all" ? all : all.filter((r) => paceTier(r.normalized_s, coKm()) === tier);
-  const mine = A.nick ? rows.find((r) => r.nickname === A.nick) : null;
+  const mine = A.nick && !loggedOutForRanking(A) ? rows.find((r) => r.nickname === A.nick) : null;
   const myIdx = mine ? rows.indexOf(mine) : -1;
 
   const tierSeg = all.length ? (
@@ -180,7 +186,7 @@ function Board() {
         <button className="linklike" type="button" style={{ textDecoration: "underline", fontWeight: 700 }} onClick={() => openSheet({ type: "norm" })}>왜 환산하나요?</button>
       </div>
       <div className="tip flat">기록은 자기 신고 기반이에요. 아직 자동으로 검증하진 않아요.</div>
-      {A.token && A.nick && (
+      {!loggedOutForRanking(A) && A.nick && (
         <p className="foot">
           <button className="linklike" type="button" style={{ color: "var(--faint)", textDecoration: "underline" }} onClick={() => signOut()}>로그아웃</button>
         </p>

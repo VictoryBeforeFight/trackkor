@@ -1,9 +1,10 @@
-/** 크루 기능 — 서버 연결 코드(3단계 A묶음). 화면(B~D묶음)은 이 모듈만 통해 크루 서버를
- * 부릅니다. supabase/docs/crew-server.md의 설계를 그대로 따릅니다. */
+/** 크루 기능 — 서버 연결 코드. 화면은 crewClient.ts(실제/가짜를 한 곳에서 고름)를 통해
+ * 이 모듈을 씁니다 — 여기 있는 함수는 "실제 서버를 이렇게 부른다"는 구현이고, 화면이
+ * 직접 import하지 않습니다. supabase/docs/crew-server.md의 설계를 그대로 따릅니다. */
 import { addD, iso, parseD } from "./date";
 import { computeTier, type Gender, type Run } from "./tier";
 import type { AuthState } from "./storage";
-import { SB_KEY, ensureToken, sbHead, sbJson, sbUrl } from "./supabase";
+import { SB_KEY, ensureToken, jwtClaims, sbHead, sbJson, sbUrl, setSession, type EnsureTokenReason } from "./supabase";
 
 /* ============================================================
  * 0. 크루 기능 스위치 — 기본 꺼짐.
@@ -22,16 +23,45 @@ export function isCrewFeatureOn(): boolean {
   }
 }
 
-/** 주소에 ?crewDemo=<시나리오>가 있으면 그 값을 돌려줍니다 — 화면이 생기는 B묶음부터, 이
- * 값이 있으면 실제 서버 대신 crewFake.ts의 같은 이름 시나리오를 그 화면에 바로 띄우는 데
- * 씁니다(검수용으로 가짜 서버의 각 상태를 주소만으로 바로 열어보기 위함). */
+/** 운영 킬스위치 — 운영 Supabase(rjotjnmdlhsiqrvkzgkr)에 크루 함수도 익명 로그인도 아직
+ * 없으므로, 사용자가 운영 적용을 승인하기 전까지는 반드시 false로 둡니다. track_crew_on을
+ * 켜서 화면을 검수하더라도 이 값이 false면 crewClient.ts가 항상 가짜 서버만 쓰게 해서,
+ * 스위치를 잘못 켜고 배포해도 운영으로 요청이 나가지 않습니다. */
+export const CREW_SERVER_READY = false;
+
+/** 주소에 ?crewDemo=<시나리오>가 있으면 그 값을 돌려줍니다 — track_crew_on이 켜져 있을
+ * 때만 동작합니다(꺼져 있으면 아무나 주소만으로 가짜 크루 화면을 열 수 있으면 안 되므로).
+ * 켜져 있으면, 실제 서버 대신 crewFake.ts의 같은 이름 시나리오를 그 화면에 바로 띄우는 데
+ * crewClient.ts가 씁니다(검수용으로 가짜 서버의 각 상태를 주소만으로 바로 열어보기 위함). */
 export function getCrewDemoScenario(): string | null {
+  if (!isCrewFeatureOn()) return null;
   try {
     if (typeof location === "undefined") return null;
     return new URLSearchParams(location.search).get("crewDemo");
   } catch {
     return null;
   }
+}
+
+/** 주소의 ?crewFault=offline|rate_limited|slow — 연결 문제(인터넷 끊김/429/느린 응답)를
+ * 가짜 서버에서 흉내내기 위한 설정. 역시 track_crew_on이 켜져 있을 때만 동작합니다. */
+export type CrewDemoFault = "offline" | "rate_limited" | "slow" | null;
+export function getCrewDemoFault(): CrewDemoFault {
+  if (!isCrewFeatureOn()) return null;
+  try {
+    if (typeof location === "undefined") return null;
+    const v = new URLSearchParams(location.search).get("crewFault");
+    return v === "offline" || v === "rate_limited" || v === "slow" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 서버와 똑같이 센 글자 수 — 코드포인트 기준(이모지 등 surrogate pair를 1자로 셈). JS의
+ * .length는 그런 문자를 2자로 세서 서버(postgres char_length, 코드포인트 기준)와 어긋납니다.
+ * 크루 이름 글자 수 제한(2~16자)과 화면의 "n/16" 표시 둘 다 이 함수로 세야 합니다. */
+export function codePointLength(s: string): number {
+  return [...s].length;
 }
 
 /* ============================================================
@@ -54,7 +84,12 @@ export const CREW_ERROR_CODES = [
   "cannot_kick_self",
 ] as const;
 export type KnownCrewErrorCode = (typeof CREW_ERROR_CODES)[number];
-export type CrewErrorCode = KnownCrewErrorCode | "unknown";
+/** 서버(SQL) 에러가 아니라 "연결 자체가 문제"인 경우 — 끊겼거나(offline), 너무 자주 불러서
+ * 막혔거나(rate_limited), 서버가 일시적으로 탈이 났을 때(server). 이 셋은 로그인이 풀린 게
+ * 아니므로 auth_required와 분명히 구분합니다(SPEC 8의 인터넷 끊김 띠는 offline일 때만). */
+export const CREW_TRANSPORT_CODES = ["offline", "rate_limited", "server"] as const;
+export type CrewTransportCode = (typeof CREW_TRANSPORT_CODES)[number];
+export type CrewErrorCode = KnownCrewErrorCode | CrewTransportCode | "unknown";
 
 /** PostgREST가 `raise exception 'code'`를 그대로 message에 담아 돌려주므로(sbJson이 그
  * message로 Error를 던짐), 알려진 코드 중 하나와 정확히 같을 때만 그 코드로 인식합니다.
@@ -62,30 +97,50 @@ export type CrewErrorCode = KnownCrewErrorCode | "unknown";
  * 일반 문구로 처리합니다(영어 코드를 그대로 보여주면 안 되므로). */
 export function crewErrorCode(err: unknown): CrewErrorCode {
   const m = err instanceof Error ? err.message : typeof err === "string" ? err : "";
-  return (CREW_ERROR_CODES as readonly string[]).includes(m) ? (m as CrewErrorCode) : "unknown";
+  if ((CREW_ERROR_CODES as readonly string[]).includes(m)) return m as CrewErrorCode;
+  if ((CREW_TRANSPORT_CODES as readonly string[]).includes(m)) return m as CrewErrorCode;
+  return "unknown";
+}
+
+function ensureTokenReasonToCrewError(reason: EnsureTokenReason | undefined): string {
+  if (reason === "offline") return "offline";
+  if (reason === "rate_limited") return "rate_limited";
+  if (reason === "server") return "server";
+  return "auth_required"; // "invalid" | "no_session" — 둘 다 "다시 로그인 필요".
 }
 
 /* ============================================================
  * 2. RPC 호출
  * ============================================================ */
+/** 실제 RPC 응답(상태코드)을 에러 종류로 분류 — 429/5xx는 세션 문제가 아니라 연결 문제라
+ * 반드시 auth_required와 구분해야 합니다. fetch 자체가 실패하면(네트워크 끊김) offline. */
+function crewHandleResponse(res: Response): Promise<any> {
+  if (res.status === 429) return Promise.reject(new Error("rate_limited"));
+  if (res.status >= 500) return Promise.reject(new Error("server"));
+  return sbJson(res);
+}
+function crewFetch(url: string, init: RequestInit): Promise<any> {
+  return fetch(url, init).then(crewHandleResponse, () => Promise.reject(new Error("offline")));
+}
+
 function crewRpc<T>(fn: string, A: AuthState, params: Record<string, unknown>): Promise<T> {
-  return ensureToken(A).then(({ ok, A: a2 }) => {
-    if (!ok) return Promise.reject(new Error("auth_required"));
-    return fetch(sbUrl("/rest/v1/rpc/" + fn), {
+  return ensureToken(A).then(({ ok, A: a2, reason }) => {
+    if (!ok) return Promise.reject(new Error(ensureTokenReasonToCrewError(reason)));
+    return crewFetch(sbUrl("/rest/v1/rpc/" + fn), {
       method: "POST",
       headers: sbHead(a2, true),
       body: JSON.stringify(params),
-    }).then(sbJson);
+    });
   });
 }
 
 /** crew_preview만 토큰 없이(anon 역할) 부릅니다 — 참여 전 미리보기용. */
 function crewRpcAnon<T>(fn: string, params: Record<string, unknown>): Promise<T> {
-  return fetch(sbUrl("/rest/v1/rpc/" + fn), {
+  return crewFetch(sbUrl("/rest/v1/rpc/" + fn), {
     method: "POST",
     headers: { apikey: SB_KEY, "Content-Type": "application/json" },
     body: JSON.stringify(params),
-  }).then(sbJson);
+  });
 }
 
 export interface CrewPreview {
@@ -127,7 +182,7 @@ export interface CrewSummary {
   invite_token: string;
 }
 export function crewCreate(A: AuthState, name: string, nickname: string): Promise<CrewSummary> {
-  return crewRpc<CrewSummary[]>("crew_create", A, { p_name: name, p_nickname: nickname }).then(
+  return crewRpc<CrewSummary[]>("crew_create", A, { p_name: name.trim(), p_nickname: nickname }).then(
     (rows) => rows[0],
   );
 }
@@ -142,7 +197,7 @@ export function crewJoin(A: AuthState, inviteToken: string, nickname: string): P
   }).then((rows) => rows[0]);
 }
 export function crewRename(A: AuthState, crewId: string, name: string): Promise<void> {
-  return crewRpc<null>("crew_rename", A, { p_crew_id: crewId, p_name: name }).then(() => undefined);
+  return crewRpc<null>("crew_rename", A, { p_crew_id: crewId, p_name: name.trim() }).then(() => undefined);
 }
 /** 새 초대코드(uuid)를 돌려줍니다 — 옛 코드는 그 즉시 못 씀. */
 export function crewRegenerateInvite(A: AuthState, crewId: string): Promise<string> {
@@ -174,7 +229,41 @@ export function crewDelete(A: AuthState, crewId: string): Promise<void> {
 }
 
 /* ============================================================
- * 3. 티어 보고 — computeTier → crew_set_tier로 보낼 값 계산 + 다시 보낼지 판단.
+ * 3. 익명 로그인 — 메일 없이 초대받아 들어온 사람용. "메일로 로그인"이 아니므로,
+ * 코스 랭킹 화면 등에서는 로그아웃 상태처럼 보여야 합니다(screenStates.isLoggedOutForRanking).
+ * ============================================================ */
+/** 토큰의 is_anonymous 클레임으로 판단 — 세션이 실제 서버/가짜 서버 어느 쪽에서 왔든
+ * 똑같이 동작합니다(가짜 세션도 같은 모양의 토큰을 만들어 둠, crewFake.ts 참고). */
+export function isAnonymousSession(A: AuthState): boolean {
+  if (!A.token) return false;
+  return !!jwtClaims(A.token)?.is_anonymous;
+}
+export type SignInAnonymouslyResult =
+  | { ok: true; A: AuthState }
+  | { ok: false; reason: "offline" | "rate_limited" | "server" };
+/** POST /auth/v1/signup를 빈 본문으로 부르면 Supabase가 익명 계정을 만듭니다(익명 로그인이
+ * 켜져 있을 때만 — CREW_SERVER_READY가 true가 되기 전까지는 crewClient.ts가 이 함수를 아예
+ * 부르지 않으므로, 운영에 아직 없어도 안전합니다). */
+export async function signInAnonymously(): Promise<SignInAnonymouslyResult> {
+  let res: Response;
+  try {
+    res = await fetch(sbUrl("/auth/v1/signup"), {
+      method: "POST",
+      headers: { apikey: SB_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+  } catch {
+    return { ok: false, reason: "offline" };
+  }
+  if (res.status === 429) return { ok: false, reason: "rate_limited" };
+  if (!res.ok) return { ok: false, reason: "server" };
+  const j = await res.json().catch(() => null);
+  if (!j || !j.access_token) return { ok: false, reason: "server" };
+  return { ok: true, A: setSession({}, j) };
+}
+
+/* ============================================================
+ * 4. 티어 보고 — computeTier → crew_set_tier로 보낼 값 계산 + 다시 보낼지 판단.
  * ============================================================ */
 export interface TierReportPayload {
   tier_name: string | null;
@@ -193,20 +282,25 @@ export function tierReportPayload(
 }
 
 export interface TierReportState {
+  /** 어느 크루에 보낸 보고인지 — 크루를 나가고 다른 크루에 들어가면 이전 기록이 같은
+   * 값이어도 새 크루엔 아직 전달되지 않았으므로 반드시 다시 보내야 합니다. */
+  crew_id: string;
   tier_name: string | null;
   tier_until: string | null;
-  /** 마지막으로 보낸 때의 한국 시간 기준 "YYYY-MM" — 값이 같아도 달이 바뀌면 한 번은
-   * 다시 보내야 크루 서버의 이번 달 승급 계산이 어긋나지 않습니다. */
+  /** 마지막으로 보낸 때의 한국 시간 기준 "YYYY-MM"(date.ts의 kstMonth) — 값이 같아도 달이
+   * 바뀌면 한 번은 다시 보내야 크루 서버의 이번 달 승급 계산이 어긋나지 않습니다. */
   reportedMonth: string;
 }
-/** 지난번 보고 상태와 비교해 다시 보내야 하는지. 크루에 막 들어갔을 때(prev 없음), 값이
- * 달라졌을 때, 또는 같은 값이라도 보고한 달이 바뀌었을 때 true. */
+/** 지난번 보고 상태와 비교해 다시 보내야 하는지. 크루에 막 들어갔을 때·다른 크루로
+ * 옮겼을 때(prev 없음/crew_id 다름), 값이 달라졌을 때, 또는 같은 값이라도 보고한 달이
+ * 바뀌었을 때(currentMonth는 kstMonth()로 구한 값을 넘겨주세요) true. */
 export function shouldReportTier(
   prev: TierReportState | undefined,
   next: TierReportPayload,
+  crewId: string,
   currentMonth: string,
 ): boolean {
-  if (!prev) return true;
+  if (!prev || prev.crew_id !== crewId) return true;
   if (prev.tier_name !== next.tier_name || prev.tier_until !== next.tier_until) return true;
   if (prev.reportedMonth !== currentMonth) return true;
   return false;

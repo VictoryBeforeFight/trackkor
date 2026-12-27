@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   CREW_DEMO_SCENARIOS,
   crewFakeCreate,
@@ -11,11 +11,18 @@ import {
   crewFakeRegenerateInvite,
   crewFakeRename,
   crewFakeSetTier,
+  crewFakeSignInAnonymously,
+  getCrewFakeFault,
   peekCrewFake,
+  peekCrewFakeOther,
   resetCrewFake,
+  setCrewFakeFault,
 } from "./crewFake";
+import { isAnonymousSession } from "./crew";
 
 const A = {} as any; // 가짜 서버는 AuthState를 안 씀 — 시그니처만 맞춤.
+// 초대/참여 전 화면(아직 "나"는 없는 남의 크루)만 가진 시나리오 — crewFakeGet(내 크루)은 null.
+const INVITE_ONLY_SCENARIOS = new Set(["invite-preview", "invite-full"]);
 
 // 실제 crew_get()이 주는 키와 정확히 같아야 함(supabase/migrations의 crew_get 참고).
 const CREW_TOP_KEYS = ["id", "invite_token", "members", "name", "next_leader_member_id"];
@@ -25,7 +32,8 @@ describe("crewFake — 모든 시나리오가 실제 crew_get()과 같은 키만
   for (const scenario of CREW_DEMO_SCENARIOS) {
     it(`${scenario}`, async () => {
       resetCrewFake(scenario);
-      const state = await crewFakeGet(A);
+      // invite-only 시나리오는 "내 크루"가 없는 게 맞음 — 대신 초대장 속 크루(otherStore)를 봄.
+      const state = INVITE_ONLY_SCENARIOS.has(scenario) ? peekCrewFakeOther() : await crewFakeGet(A);
       if (scenario === "none") {
         expect(state).toBeNull();
         return;
@@ -69,17 +77,32 @@ describe("crewFake — 시나리오별 기본 내용", () => {
     const s = await crewFakeGet(A);
     expect(s!.members).toHaveLength(50);
   });
-  it("invite-preview: 아직 '나'가 없음(참여 전 상태)", async () => {
+  it("invite-preview: 아직 '나'가 없음(참여 전 상태) — crewFakeGet(내 크루)는 null", async () => {
     resetCrewFake("invite-preview");
+    expect(await crewFakeGet(A)).toBeNull();
+    const other = peekCrewFakeOther();
+    expect(other!.members.some((m) => m.is_me)).toBe(false);
+  });
+  it("invite-already-in-crew: 내 크루와 초대받은(남의) 크루가 다름", async () => {
+    resetCrewFake("invite-already-in-crew");
+    const mine = await crewFakeGet(A);
+    const other = peekCrewFakeOther();
+    expect(mine!.name).toBe("지금크루");
+    expect(other!.name).toBe("다른크루");
+  });
+  it("all-resting: 티어 있는 사람이 전부 쉬는 중", async () => {
+    resetCrewFake("all-resting");
     const s = await crewFakeGet(A);
-    expect(s!.members.some((m) => m.is_me)).toBe(false);
+    const withTier = s!.members.filter((m) => m.tier_name);
+    expect(withTier.length).toBeGreaterThan(0);
+    expect(withTier.every((m) => m.resting)).toBe(true);
   });
 });
 
 describe("crewFake — crewFakePreview", () => {
   it("초대코드가 맞으면 이름+인원", async () => {
     resetCrewFake("invite-preview");
-    const s = await crewFakeGet(A);
+    const s = peekCrewFakeOther();
     const p = await crewFakePreview(s!.invite_token);
     expect(p).toEqual({ name: s!.name, member_count: s!.members.length });
   });
@@ -117,14 +140,23 @@ describe("crewFake — crewFakeCreate", () => {
 });
 
 describe("crewFake — crewFakeJoin", () => {
-  it("참여 전 크루에 참여하면 멤버로 들어감", async () => {
+  it("참여 전 크루에 참여하면 멤버로 들어가고, 내 크루가 됨", async () => {
     resetCrewFake("invite-preview");
-    const before = await crewFakeGet(A);
+    const before = peekCrewFakeOther();
     const r = await crewFakeJoin(A, before!.invite_token, "새사람");
     expect(r.name).toBe(before!.name);
     const after = await crewFakeGet(A);
     expect(after!.members.find((m) => m.is_me)!.nickname).toBe("새사람");
     expect(after!.members).toHaveLength(before!.members.length + 1);
+    expect(peekCrewFakeOther()).toBeNull(); // 들어갔으니 더는 "남의 크루"가 아님
+  });
+  it("이미 닉네임이 있는 사람이 보낸 닉네임은 무시하고 기존 닉네임을 씀(실제 서버와 같게)", async () => {
+    resetCrewFake("invite-preview");
+    const before = peekCrewFakeOther();
+    const r = await crewFakeJoin({ nick: "기존닉" } as any, before!.invite_token, "무시될값");
+    expect(r.name).toBe(before!.name);
+    const after = await crewFakeGet(A);
+    expect(after!.members.find((m) => m.is_me)!.nickname).toBe("기존닉");
   });
   it("이미 크루 있으면 already_in_crew", async () => {
     resetCrewFake("solo-no-tier");
@@ -134,13 +166,66 @@ describe("crewFake — crewFakeJoin", () => {
     resetCrewFake("invite-preview");
     await expect(crewFakeJoin(A, "틀린코드", "새사람")).rejects.toThrow("invite_invalid");
   });
-  it("50명 꽉 찼으면 crew_full", async () => {
-    resetCrewFake("full");
-    const s = peekCrewFake()!;
-    // full은 이미 "나"를 포함해 50명이라 그 자체로는 already_in_crew가 먼저 남 —
-    // crew_full 경로를 보려면 "나"가 없는 50명 크루가 필요하므로 invite-preview를 만든 뒤
-    // 49명을 채워 넣어 확인합니다.
-    expect(s.members).toHaveLength(50);
+  it("남의 크루가 이미 50명 꽉 찼으면 crew_full(나는 그 크루에 없는데도)", async () => {
+    resetCrewFake("invite-full");
+    const other = peekCrewFakeOther()!;
+    expect(other.members).toHaveLength(50);
+    await expect(crewFakeJoin(A, other.invite_token, "새사람")).rejects.toThrow("crew_full");
+  });
+  it("이미 있는 닉네임으로 참여하면 nickname_taken", async () => {
+    resetCrewFake("invite-preview");
+    const other = peekCrewFakeOther()!;
+    const taken = other.members[0].nickname;
+    await expect(crewFakeJoin(A, other.invite_token, taken)).rejects.toThrow("nickname_taken");
+  });
+  it("다른 크루에 이미 있으면, 초대받은 크루가 꽉 차지 않았어도 already_in_crew", async () => {
+    resetCrewFake("invite-already-in-crew");
+    const other = peekCrewFakeOther()!;
+    await expect(crewFakeJoin(A, other.invite_token, "새사람")).rejects.toThrow("already_in_crew");
+  });
+});
+
+describe("crewFake — 이미 닉네임 있는 사람이 만들 때도 보낸 닉네임을 무시", () => {
+  it("crewFakeCreate", async () => {
+    resetCrewFake("none");
+    const r = await crewFakeCreate({ nick: "기존닉" } as any, "새크루", "무시될값");
+    expect(r.name).toBe("새크루");
+    const s = peekCrewFake();
+    expect(s!.members[0].nickname).toBe("기존닉");
+  });
+});
+
+describe("crewFake — 연결 문제 흉내(?crewFault=)", () => {
+  afterEach(() => setCrewFakeFault(null));
+  it("offline이면 어떤 호출이든 offline로 거절", async () => {
+    resetCrewFake("solo-no-tier");
+    setCrewFakeFault("offline");
+    await expect(crewFakeGet(A)).rejects.toThrow("offline");
+  });
+  it("rate_limited이면 rate_limited로 거절", async () => {
+    resetCrewFake("solo-no-tier");
+    setCrewFakeFault("rate_limited");
+    await expect(crewFakeGet(A)).rejects.toThrow("rate_limited");
+  });
+  it("resetCrewFake는 이전 시나리오의 fault를 지움", async () => {
+    setCrewFakeFault("offline");
+    resetCrewFake("solo-no-tier");
+    expect(getCrewFakeFault()).toBeNull();
+    await expect(crewFakeGet(A)).resolves.not.toBeNull();
+  });
+});
+
+describe("crewFakeSignInAnonymously", () => {
+  afterEach(() => setCrewFakeFault(null));
+  it("성공하면 익명 세션을 돌려줌", async () => {
+    const r = await crewFakeSignInAnonymously();
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(isAnonymousSession(r.A)).toBe(true);
+  });
+  it("offline이면 reject가 아니라 {ok:false,reason:offline}로 응답(실제 signInAnonymously와 같은 모양)", async () => {
+    setCrewFakeFault("offline");
+    const r = await crewFakeSignInAnonymously();
+    expect(r).toEqual({ ok: false, reason: "offline" });
   });
 });
 

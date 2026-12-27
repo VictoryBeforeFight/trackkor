@@ -5,7 +5,7 @@ import { allSeasonsWithRuns, seasonFinaleDue, type Season } from "../lib/season"
 import { todayISO } from "../lib/date";
 import {
   BoardRow, Course, DEFAULT_COURSE_SLUG, SB_ON, loadBoard as sbLoadBoard, loadCourse as sbLoadCourse,
-  loadCourses as sbLoadCourses, loadMe as sbLoadMe, consumeHash, signOut as sbSignOut,
+  loadCourses as sbLoadCourses, loadMe as sbLoadMe, consumeHash, signOut as sbSignOut, registerAuthPersist,
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
 
@@ -126,6 +126,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, []);
+
+  // ensureToken이 백그라운드에서 갱신한 세션(새 access/refresh 토큰)을 바로 저장/반영 —
+  // 이게 없으면 submitRecord/createProfile/crew RPC가 갱신해 받은 새 토큰이 메모리에서만
+  // 쓰이고 사라져서, 다음 요청이 또 옛(이미 써버린) refresh 토큰으로 갱신을 시도하게 됩니다.
+  useEffect(() => {
+    registerAuthPersist((next) => mutateA(() => next));
+    return () => registerAuthPersist(null);
+  }, [mutateA]);
 
   const openSheet = useCallback((s: SheetState) => setSheet(s), []);
   const closeSheet = useCallback(() => {
