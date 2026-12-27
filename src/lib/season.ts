@@ -1,6 +1,8 @@
 import { parseD } from "./date";
 import { gradeInfo, hasTierProfile, tierScoreOf, type Gender, type GradeInfo, type Run } from "./tier";
 
+const DAY = 86400000;
+
 export interface SeasonKey {
   year: number;
   num: 1 | 2 | 3 | 4; // 1~3월, 4~6월, 7~9월, 10~12월
@@ -25,6 +27,18 @@ export function seasonKeyStr(k: SeasonKey): string {
 }
 export function seasonLabel(k: SeasonKey): string {
   return `${k.year} 시즌 ${k.num}`;
+}
+/* 시즌 이름(또는 끝 숫자가 1~4인 아무 문구) 뒤에 붙는 이/가 — 1·3(일/삼, 받침 있음)은 이, 2·4(이/사)는 가 */
+export function seasonIGa(label: string): string {
+  return /[13]$/.test(label) ? "이" : "가";
+}
+export function seasonMonthRange(k: SeasonKey): string {
+  const m = (k.num - 1) * 3 + 1;
+  return `${m}월 ~ ${m + 2}월`;
+}
+export function seasonDateRange(s: Pick<Season, "from" | "to">): string {
+  const f = parseD(s.from), t = parseD(s.to);
+  return `${f.getMonth() + 1}월 ${f.getDate()}일 ~ ${t.getMonth() + 1}월 ${t.getDate()}일`;
 }
 export function seasonOrd(k: SeasonKey): number {
   return k.year * 4 + k.num;
@@ -96,4 +110,55 @@ export function seasonFinaleDue(seasons: Season[], seasonSeen: string | undefine
   if (!seasonSeen) return last; // 마이그레이션 기본값이 항상 있어 실제로는 거의 없는 경로
   const [sy, sn] = seasonSeen.split("-").map(Number);
   return seasonOrd(last) > sy * 4 + sn ? last : null;
+}
+
+export interface SeasonProgress {
+  total: number; // 시즌 전체 일수
+  passed: number; // 오늘까지 지난 일수(오늘 포함)
+  daysLeft: number; // 오늘을 뺀 남은 일수 — 마지막 날 당일이면 0
+}
+export function seasonProgress(range: { from: string; to: string }, todayStr: string): SeasonProgress {
+  const total = Math.round((parseD(range.to).getTime() - parseD(range.from).getTime()) / DAY) + 1;
+  const passedRaw = Math.round((parseD(todayStr).getTime() - parseD(range.from).getTime()) / DAY) + 1;
+  const passed = Math.max(0, Math.min(total, passedRaw));
+  return { total, passed, daysLeft: total - passed };
+}
+
+export interface CurrentSeasonView extends SeasonKey, SeasonProgress {
+  label: string;
+  from: string;
+  to: string;
+  grade: GradeInfo | null; // 이번 시즌에 점수로 쓸 기록이 아직 없으면 null
+  score: number | null;
+}
+/* 이번 시즌 칸 — 아직 이번 시즌에 기록이 없어도(grade: null) 항상 돌려줍니다(기간·진행률은 있음).
+   프로필이 없으면 null — 이때는 칸 자체를 숨깁니다. */
+export function currentSeasonView(
+  runs: Run[], tierGender: Gender | "" | undefined, tierBirthYear: number | undefined, asOf: string
+): CurrentSeasonView | null {
+  if (!hasTierProfile(tierGender, tierBirthYear)) return null;
+  const gender = tierGender as Gender;
+  const birthYear = tierBirthYear as number;
+  const k = currentSeasonKey(asOf);
+  const { from, to } = seasonRange(k);
+  const scored = runs
+    .map((r) => tierScoreOf(r, gender, birthYear))
+    .filter((x): x is NonNullable<typeof x> => !!x && x.run.date >= from && x.run.date <= to && x.run.date <= asOf);
+  let grade: GradeInfo | null = null, score: number | null = null;
+  if (scored.length) {
+    const best = scored.reduce((a, b) => (b.score > a.score ? b : a));
+    score = best.score;
+    grade = gradeInfo(best.score);
+  }
+  return { ...k, label: seasonLabel(k), from, to, grade, score, ...seasonProgress({ from, to }, asOf) };
+}
+
+/* 지난 시즌 목록 — 이번 시즌은 빼고, 최근 것부터 */
+export function pastSeasonsWithRuns(
+  runs: Run[], tierGender: Gender | "" | undefined, tierBirthYear: number | undefined, asOf: string
+): Season[] {
+  const curKey = seasonKeyStr(currentSeasonKey(asOf));
+  return allSeasonsWithRuns(runs, tierGender, tierBirthYear, asOf)
+    .filter((s) => s.key !== curKey)
+    .reverse();
 }

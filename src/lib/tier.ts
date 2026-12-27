@@ -67,6 +67,13 @@ export function ro(name: string): string {
 export function eyo(name: string): string {
   return /1$/.test(name) || /3$/.test(name) ? "이에요" : "예요";
 }
+/* 끝 숫자에 맞춘 은/는, 을/를 — 1·3단계(일/삼, 받침 있음)는 은/을, 2단계(이)와 챌린저(저)는 는/를 */
+export function eun(name: string): string {
+  return /1$/.test(name) || /3$/.test(name) ? "은" : "는";
+}
+export function eul(name: string): string {
+  return /1$/.test(name) || /3$/.test(name) ? "을" : "를";
+}
 export function ageFactor(gender: Gender, evt: 5 | 10, age: number): number {
   age = Math.max(18, Math.min(99, Math.round(age)));
   return AGE_FACTOR[gender][evt][age - 18];

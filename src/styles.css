@@ -41,6 +41,10 @@ button:active,a.btn:active,.tabs a:active{opacity:.7}
   padding-left:max(18px,env(safe-area-inset-left,0px));
   padding-right:max(18px,env(safe-area-inset-right,0px));
   padding-block:0 108px}
+/* 하단 탭바가 position:fixed라 스크롤 영역 계산에는 안 잡혀서, scrollIntoView가 "이미 보인다"고
+   판단한 요소가 실제로는 탭바 뒤에 가려질 수 있습니다(예: 티어 그래프의 마지막 점). .app의
+   아래쪽 108px 여백만큼 스크롤 여백을 둬서 포커스/스크롤 이동이 탭바를 피해 가게 합니다. */
+html{scroll-padding-bottom:108px}
 
 /* top bar */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);
@@ -196,6 +200,26 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .tier-medal-wrap{display:flex;justify-content:center;margin:-4px 0 6px}
 .tier-medal-wrap canvas{width:190px;height:190px;touch-action:none}
 
+/* 이번 시즌 칸 */
+.season-card{padding:14px 16px}
+.season-card-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.season-card-head img{width:44px;height:44px;object-fit:contain;flex:none}
+.season-card-head b{display:block;font-size:14.5px;font-weight:800}
+.season-card-head span{display:block;font-size:12.5px;color:var(--muted)}
+.season-progress{height:5px;border-radius:99px;background:var(--surface);overflow:hidden;margin-bottom:6px}
+.season-progress-fill{height:100%;border-radius:99px;background:var(--fg)}
+.season-days{margin:0;font-size:12.5px;color:var(--muted)}
+.season-reassure{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+
+/* 지난 시즌 목록 */
+.season-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
+.season-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface-2);border-radius:10px;padding:9px 12px}
+.season-row img{width:32px;height:32px;object-fit:contain;flex:none}
+.season-row-main{flex:1;min-width:0}
+.season-row-main b{display:block;font-size:13.5px;font-weight:700}
+.season-row-main span{display:block;font-size:12px;color:var(--muted)}
+.season-row-score{font-size:13px;font-weight:700;color:var(--muted);flex:none}
+
 /* 메달장 */
 .medalshelf{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px;margin-bottom:4px}
 .medal-slot{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
@@ -225,7 +249,7 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .promo-text h2{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.02em}
 .promo-score{color:var(--muted);font-family:var(--num);font-size:15px;margin:0}
 .promo-actions{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;margin-top:26px}
-.season-finale-medal{width:100%;height:100%;object-fit:contain}
+.season-finale-box{margin:12px 0 0;font-size:14px;opacity:.85}
 
 .empty{text-align:center;color:var(--muted);font-size:13.5px;padding:34px 18px;border:1px dashed var(--line);border-radius:16px}
 .empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}

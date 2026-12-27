@@ -1,9 +1,11 @@
 import { useEffect } from "react";
-import { parseD, weeksSince } from "../lib/date";
+import { parseD, todayISO, weeksSince } from "../lib/date";
 import { fmtPace, fmtTime } from "../lib/pace";
 import { computeTier, hasUsableRun, medalShelf, tierImg, tierStep, TIER_ART } from "../lib/tier";
+import { currentSeasonView, pastSeasonsWithRuns, seasonMonthRange, seasonDateRange, type Season } from "../lib/season";
 import { decideTierViewState } from "../lib/screenStates";
 import { trackTier } from "../lib/analytics";
+import { shareSeasonColorCard } from "../lib/shareCard";
 import { useApp } from "../state/AppContext";
 import HeroHead from "../components/HeroHead";
 import TierMedalCanvas from "../components/TierMedalCanvas";
@@ -60,6 +62,65 @@ function NoRecordScreen() {
   );
 }
 
+/* 이번 시즌 칸 — 이번 시즌에 점수로 쓸 기록이 없어도(grade: null) 기간·진행률은 보여줍니다.
+   현재 티어(56일 기준)는 이 칸과 상관없이 그대로라서, 안심 문구를 늘 같이 둡니다. */
+function CurrentSeasonCard({ season }: { season: NonNullable<ReturnType<typeof currentSeasonView>> }) {
+  const pct = season.total ? Math.round((season.passed / season.total) * 100) : 0;
+  const daysText = season.daysLeft > 0 ? `${season.daysLeft}일 남음` : "오늘 끝나요";
+  return (
+    <div className="tip flat season-card">
+      {season.grade ? (
+        <div className="season-card-head">
+          <img src={tierImg(season.grade.family, tierStep(season.grade.name), "s")} alt="" loading="lazy" />
+          <div>
+            <b>{season.label} · {season.grade.name}</b>
+            <span>{season.score}점</span>
+          </div>
+        </div>
+      ) : (
+        <div className="season-card-head">
+          <div>
+            <b>{season.label}</b>
+            <span>5km 한 번이면 이번 시즌 메달이 생겨요</span>
+          </div>
+        </div>
+      )}
+      <div className="season-progress"><div className="season-progress-fill" style={{ width: `${pct}%` }} /></div>
+      <p className="season-days">{daysText}</p>
+      <p className="season-reassure">시즌이 바뀌어도 지금 티어는 그대로예요</p>
+    </div>
+  );
+}
+
+/* 지난 시즌 목록 — 누르면 그 시즌의 색 카드를 바로 만들어요(사진 카드는 없음) */
+function PastSeasonsList({ seasons }: { seasons: Season[] }) {
+  if (!seasons.length) return null;
+  return (
+    <>
+      <div style={{ height: 16 }} />
+      <p className="hint" style={{ marginBottom: 8 }}>지난 시즌</p>
+      <div className="season-list">
+        {seasons.map((s) => (
+          <button
+            key={s.key} type="button" className="season-row"
+            onClick={() => {
+              trackTier("share");
+              shareSeasonColorCard(s.label, seasonDateRange(s), s.grade.name, s.score, s.grade.family, tierStep(s.grade.name));
+            }}
+          >
+            <img src={tierImg(s.grade.family, tierStep(s.grade.name), "s")} alt="" loading="lazy" />
+            <span className="season-row-main">
+              <b>{s.label}</b>
+              <span>{seasonMonthRange(s)} · {s.grade.name}</span>
+            </span>
+            <span className="season-row-score">{s.score}점</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export default function Tier() {
   const { S, openSheet, requestSeasonFinaleCheck } = useApp();
   const state = decideTierViewState(S.tierGender, S.tierBirthYear, S.runs);
@@ -101,6 +162,8 @@ export default function Tier() {
         <span className="hero-score">예상 {t.score}점</span>
       </div>
       <button className="btn cardbtn" type="button" onClick={() => openSheet({ type: "cardChoice" })}>인증 카드 만들기</button>
+      <div style={{ height: 16 }} />
+      <CurrentSeasonCard season={currentSeasonView(S.runs, S.tierGender, S.tierBirthYear, todayISO())!} />
       <div style={{ height: 20 }} />
       {body}
       <div style={{ height: 6 }} />
@@ -119,6 +182,7 @@ export default function Tier() {
           </div>
         ))}
       </div>
+      <PastSeasonsList seasons={pastSeasonsWithRuns(S.runs, S.tierGender, S.tierBirthYear, todayISO())} />
       <div style={{ height: 16 }} />
       <button className="btn ghost sm" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>성별·출생연도 수정</button>
       <details style={{ marginTop: 14 }}>

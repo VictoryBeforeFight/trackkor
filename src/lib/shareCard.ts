@@ -188,11 +188,11 @@ export function drawTierCard(name: string, score: number, medalImg: HTMLImageEle
   return cv;
 }
 
-export function downloadBlob(blob: Blob) {
+export function downloadBlob(blob: Blob, filename = "track-tier.png") {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "track-tier.png";
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   setTimeout(() => {
@@ -201,7 +201,10 @@ export function downloadBlob(blob: Blob) {
   }, 1200);
 }
 
-export function shareOrSaveBlob(cv: HTMLCanvasElement, preferShare: boolean) {
+export function shareOrSaveBlob(
+  cv: HTMLCanvasElement, preferShare: boolean,
+  filename = "track-tier.png", title = "TRACK 티어", text = "많이 뛴 거 말고, 진짜 실력은 몇 티어?"
+) {
   cv.toBlob((blob) => {
     if (!blob) return;
     const canShareFile =
@@ -215,15 +218,15 @@ export function shareOrSaveBlob(cv: HTMLCanvasElement, preferShare: boolean) {
         }
       })();
     if (canShareFile) {
-      const file = new File([blob], "track-tier.png", { type: "image/png" });
+      const file = new File([blob], filename, { type: "image/png" });
       (navigator as any)
-        .share({ files: [file], title: "TRACK 티어", text: "많이 뛴 거 말고, 진짜 실력은 몇 티어?" })
+        .share({ files: [file], title, text })
         .catch((err: any) => {
           // 공유 시트를 취소하면 AbortError가 와요 — 이때는 저장하지 않고 그냥 둡니다
-          if (err && err.name !== "AbortError") downloadBlob(blob);
+          if (err && err.name !== "AbortError") downloadBlob(blob, filename);
         });
     } else {
-      downloadBlob(blob);
+      downloadBlob(blob, filename);
     }
   }, "image/png");
 }
@@ -248,5 +251,29 @@ export function shareTierColorCard(gradeName: string, score: number, family: str
   return Promise.all([fonts, loadImg(tierImg(family, step))]).then(([, medalImg]) => {
     const cv = drawTierCard(gradeName, score, medalImg, null);
     shareOrSaveBlob(cv, true);
+  });
+}
+
+/* 시즌 카드 — drawTierCard의 색 카드에 시즌 이름·기간 한 줄만 더합니다(색 카드만, 사진 카드는 없음) */
+export function drawSeasonCard(
+  seasonLabel: string, dateRange: string, gradeName: string, score: number, medalImg: HTMLImageElement | null
+): HTMLCanvasElement {
+  const cv = drawTierCard(gradeName, score, medalImg, null);
+  const ctx = cv.getContext("2d")!;
+  const family = gradeName.split(" ")[0];
+  const art = TIER_ART[family];
+  ctx.textAlign = "left";
+  ctx.fillStyle = art.on;
+  ctx.font = "600 38px 'Pretendard Variable',sans-serif";
+  ctx.fillText(`${seasonLabel} · ${dateRange}`, 72, 1620);
+  return cv;
+}
+export function shareSeasonColorCard(
+  seasonLabel: string, dateRange: string, gradeName: string, score: number, family: string, step: number
+): Promise<void> {
+  const fonts = loadCardFonts(`${gradeName} ${score}점`, seasonLabel);
+  return Promise.all([fonts, loadImg(tierImg(family, step))]).then(([, medalImg]) => {
+    const cv = drawSeasonCard(seasonLabel, dateRange, gradeName, score, medalImg);
+    shareOrSaveBlob(cv, true, "track-season.png", "TRACK 시즌 카드", `${seasonLabel} ${gradeName} ${score}점`);
   });
 }

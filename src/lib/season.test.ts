@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { Run } from "./tier";
 import {
-  allSeasonsWithRuns, previousSeasonKey, seasonFinaleDue, seasonKeyOf, seasonKeyStr, seasonLabel, seasonRange,
+  allSeasonsWithRuns, currentSeasonView, pastSeasonsWithRuns, previousSeasonKey, seasonDateRange, seasonFinaleDue,
+  seasonIGa, seasonKeyOf, seasonKeyStr, seasonLabel, seasonMonthRange, seasonProgress, seasonRange,
 } from "./season";
 
 /* tierScoreOf는 실제 시계로 "오늘보다 뒤" 기록을 거릅니다(점수 계산은 바꾸지 않으므로 그대로 둠) —
@@ -122,5 +123,64 @@ describe("seasonFinaleDue — 마무리 화면 대상 판정", () => {
     const seasons = allSeasonsWithRuns(runsWithCurrentSeason, "m", 1995, laterAsOf);
     expect(seasonFinaleDue(seasons, buggyDefault)).toBeNull(); // 버그 재현: 영영 안 뜸
     expect(seasonFinaleDue(seasons, fixedDefault)?.key).toBe("2026-1"); // 수정 후: 정상적으로 뜸
+  });
+});
+
+describe("조사·기간 표시", () => {
+  it("seasonIGa — 끝 숫자가 1·3이면 이, 2·4면 가", () => {
+    expect(seasonIGa("2027 시즌 1")).toBe("이");
+    expect(seasonIGa("2027 시즌 2")).toBe("가");
+    expect(seasonIGa("2027 시즌 3")).toBe("이");
+    expect(seasonIGa("2027 시즌 4")).toBe("가");
+  });
+  it("seasonMonthRange / seasonDateRange", () => {
+    expect(seasonMonthRange({ year: 2027, num: 3 })).toBe("7월 ~ 9월");
+    expect(seasonDateRange({ from: "2027-01-01", to: "2027-03-31" })).toBe("1월 1일 ~ 3월 31일");
+  });
+});
+
+describe("seasonProgress — 지난 날 막대", () => {
+  it("1월 1일~3월 31일(90일) 기준 첫날·중간·마지막 날", () => {
+    const range = { from: "2027-01-01", to: "2027-03-31" };
+    expect(seasonProgress(range, "2027-01-01")).toEqual({ total: 90, passed: 1, daysLeft: 89 });
+    expect(seasonProgress(range, "2027-03-31")).toEqual({ total: 90, passed: 90, daysLeft: 0 }); // 마지막 날 — "오늘 끝나요"
+  });
+});
+
+describe("currentSeasonView — 이번 시즌 칸", () => {
+  it("프로필이 없으면 null(칸을 숨김)", () => {
+    expect(currentSeasonView([run("a", "2026-02-01")], "", undefined, "2026-02-15")).toBeNull();
+  });
+
+  it("이번 시즌에 기록이 없으면 grade/score가 null이어도 기간·진행률은 있음", () => {
+    const v = currentSeasonView([run("a", "2025-07-01")], "m", 1995, "2026-02-15"); // 지난 시즌 기록만
+    expect(v).not.toBeNull();
+    expect(v!.label).toBe("2026 시즌 1");
+    expect(v!.grade).toBeNull();
+    expect(v!.score).toBeNull();
+    expect(v!.total).toBe(90);
+  });
+
+  it("이번 시즌 기록 중 최고 점수의 등급을 돌려줌(다른 시즌 기록은 안 섞임)", () => {
+    const runs = [
+      run("a", "2025-07-01", 10, 2800), // 지난 시즌 — 안 섞여야 함
+      run("b", "2026-02-01", 5, 1500),
+      run("c", "2026-02-10", 5, 1300), // 이번 시즌 중 더 빠름 → 최고 점수
+    ];
+    const v = currentSeasonView(runs, "m", 1995, "2026-02-15")!;
+    expect(v.grade).not.toBeNull();
+    expect(v.score).toBeGreaterThan(0);
+  });
+});
+
+describe("pastSeasonsWithRuns — 지난 시즌 목록", () => {
+  it("이번 시즌은 빼고, 기록 없는 시즌은 건너뛰고, 최근 것부터", () => {
+    const runs = [run("a", "2025-01-10"), run("b", "2025-07-10"), run("c", "2026-02-01")]; // 2026-1은 이번 시즌
+    const past = pastSeasonsWithRuns(runs, "m", 1995, "2026-02-15");
+    expect(past.map((s) => s.key)).toEqual(["2025-3", "2025-1"]); // 2025-2는 기록 없어 빠짐, 2026-1은 이번 시즌이라 빠짐
+  });
+
+  it("지난 시즌 기록이 없으면 빈 배열", () => {
+    expect(pastSeasonsWithRuns([run("a", "2026-02-01")], "m", 1995, "2026-02-15")).toEqual([]);
   });
 });

@@ -43,7 +43,7 @@ test("끝난 시즌 기록이 있고 아직 안 봤으면 마무리 화면이 �
   }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
   await page.goto("/#tier");
   await expect(page.getByText(seasonLabel(prevSeasonKey()))).toBeVisible();
-  await expect(page.getByRole("button", { name: "확인했어요" })).toBeVisible();
+  await expect(page.locator(".season-finale .promo-actions .btn.ghost")).toBeVisible();
 });
 
 test("이미 확인한 시즌이면 마무리 화면이 안 뜸", async ({ page }) => {
@@ -72,7 +72,7 @@ test("확인 후 새로고침해도 다시 안 뜸(저장소에 확인 표시)",
   }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
   await page.goto("/#tier");
   await expect(page.locator(".season-finale")).toBeVisible();
-  await page.getByRole("button", { name: "확인했어요" }).click();
+  await page.locator(".season-finale .promo-actions .btn.ghost").click();
   await expect(page.locator(".season-finale")).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".season-finale")).toHaveCount(0);
@@ -143,4 +143,35 @@ test("서버 응답이 늦어도 #home에서 마무리 화면이 바로 나온�
   }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
   await page.goto("/#home");
   await expect(page.locator(".season-finale")).toBeVisible({ timeout: 2000 }); // 4초짜리 지연보다 한참 전에 떠야 함
+});
+
+test("이번 시즌에 기록이 없어도 이번 시즌 칸이 보이고, 안심 문구가 있음", async ({ page }) => {
+  await page.addInitScript((data) => {
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      // 점수로 쓸 기록은 있지만(메인 화면 진입 조건) 이번 시즌 것은 아님 — 옛 시즌 기록만
+      runs: [{ id: "1", date: "2025-01-10", course: "", km: 5, sec: 1500, hr: "", note: "" }],
+      races: [], tierGender: "m", tierBirthYear: 1995, seasonSeen: data.seen,
+    }));
+  }, { seen: prevSeasonKey() });
+  await page.goto("/#tier");
+  await expect(page.locator(".season-card")).toBeVisible();
+  await expect(page.locator(".season-card")).toContainText("5km 한 번이면 이번 시즌 메달이 생겨요");
+  await expect(page.locator(".season-card .season-reassure")).toHaveText("시즌이 바뀌어도 지금 티어는 그대로예요");
+});
+
+test("지난 시즌 목록에서 누르면 그 시즌의 색 카드가 바로 다운로드됨", async ({ page }) => {
+  await page.addInitScript((data) => {
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      runs: [{ id: "1", date: data.date, course: "", km: 5, sec: 1500, hr: "", note: "" }],
+      races: [], tierGender: "m", tierBirthYear: 1995, seasonSeen: data.seen,
+    }));
+  }, { date: prevSeasonMidISO(), seen: prevSeasonKey() }); // 이미 확인한 시즌이라 마무리 화면과 안 겹침
+  await page.goto("/#tier");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator(".season-row").first().click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("track-season.png");
 });
