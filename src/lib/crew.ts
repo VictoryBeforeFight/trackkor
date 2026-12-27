@@ -340,9 +340,11 @@ export function shouldReportTier(
   return false;
 }
 
-/** ?crewReport=1일 때만 실제로 보고합니다(D1) — 기본은 꺼둬서 검수용 가짜 시나리오의 티어
- * 값이 실제 보고 로직 때문에 덮이지 않게 합니다. track_crew_on이 꺼져 있으면(크루 기능
- * 자체가 없음) 항상 false. */
+/** ?crewReport=1 주소 값 자체가 켜져 있는지만 봅니다 — 실제 서버에서는 이 값과 상관없이
+ * 항상 보고해야 하므로(검수 피드백 1번), 이 함수를 직접 쓰지 말고 crewClient.ts의
+ * shouldAttemptTierReport()를 쓰세요. 이 값은 가짜(검수용) 서버에서만 필요합니다 — 기본은
+ * 꺼둬서 검수용 가짜 시나리오의 티어 값이 실제 보고 로직 때문에 덮이지 않게 합니다.
+ * track_crew_on이 꺼져 있으면(크루 기능 자체가 없음) 항상 false. */
 export function isTierReportOn(): boolean {
   if (!isCrewFeatureOn()) return false;
   try {

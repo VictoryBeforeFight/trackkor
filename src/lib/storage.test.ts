@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { KEY, loadStorage, seed } from "./storage";
+import { KEY, didLoadStorageFail, loadStorage, seed } from "./storage";
 import { allSeasonsWithRuns, seasonFinaleDue } from "./season";
 
 // 이 프로젝트의 유닛 테스트는 jsdom 없이(node 환경) 돌아가서, localStorage를 쓰는 테스트만
@@ -13,6 +13,35 @@ function fakeLocalStorage() {
   };
 }
 (globalThis as any).localStorage = fakeLocalStorage();
+
+describe("didLoadStorageFail — 못 읽은 것과 '처음부터 없음'을 구분(D1 재검수 피드백 5번)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("저장한 적 없으면(raw가 null) 실패가 아님", () => {
+    loadStorage();
+    expect(didLoadStorageFail()).toBe(false);
+  });
+  it("깨진 JSON이면 실패로 표시", () => {
+    localStorage.setItem(KEY, "{이건 json이 아님");
+    loadStorage();
+    expect(didLoadStorageFail()).toBe(true);
+  });
+  it("읽기 자체가 던지면(저장소가 막힘) 실패로 표시", () => {
+    const real = (globalThis as any).localStorage.getItem;
+    (globalThis as any).localStorage.getItem = () => { throw new Error("막힘"); };
+    loadStorage();
+    expect(didLoadStorageFail()).toBe(true);
+    (globalThis as any).localStorage.getItem = real;
+  });
+  it("실패 뒤 정상적으로 다시 읽으면 꺼짐", () => {
+    localStorage.setItem(KEY, "{이건 json이 아님");
+    loadStorage();
+    expect(didLoadStorageFail()).toBe(true);
+    localStorage.setItem(KEY, JSON.stringify(seed()));
+    loadStorage();
+    expect(didLoadStorageFail()).toBe(false);
+  });
+});
 
 describe("loadStorage — goalSet 과거 호환", () => {
   beforeEach(() => {

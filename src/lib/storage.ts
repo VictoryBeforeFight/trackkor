@@ -55,13 +55,22 @@ export function merge<T extends object>(a: T, b: Partial<T>): T {
   return a;
 }
 
+let loadFailedOnce = false;
+// 저장 읽기가 실패했는지(막힌 브라우저·깨진 JSON 등) — 기록이 없는 것처럼 보여도 실제로
+// 없는 것과 "못 읽은 것"은 달라서(검수 피드백: 크루 티어 보고가 못 읽은 걸 빈 기록으로 착각하면
+// 안 됨), 빈 배열로 조용히 넘기기 전에 구분해 둡니다. 처음 읽을 때 한 번만 결정됩니다.
+export function didLoadStorageFail(): boolean {
+  return loadFailedOnce;
+}
+
 export function loadStorage(): AppStorage {
   let r: AppStorage | null = null;
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) r = JSON.parse(raw);
+    loadFailedOnce = false;
   } catch {
-    /* ignore */
+    loadFailedOnce = true;
   }
   let S = r || seed();
   if (!S.submitted) S.submitted = {};

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { AppStorage, AuthState, Race, loadAuth, loadStorage, saveAuth, saveStorage, seed as seedStorage } from "../lib/storage";
+import { AppStorage, AuthState, Race, didLoadStorageFail, loadAuth, loadStorage, saveAuth, saveStorage, seed as seedStorage } from "../lib/storage";
 import { Run, computeTier, gradeRank } from "../lib/tier";
 import { allSeasonsWithRuns, seasonFinaleDue, type Season } from "../lib/season";
 import { kstMonth, todayISO } from "../lib/date";
@@ -9,9 +9,10 @@ import {
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
 import {
-  clearTierReportState, crewErrorCode, crewGet, crewSetTier, ensureCrewDemoReady, isAnonymousSession,
-  isCrewFeatureOn, isDemoAuthState, isTierReportOn, loadTierReportState, saveTierReportState, shouldReportTier,
-  tierReportPayload, type CrewMember, type CrewState,
+  clearTierReportState, crewBackendMode, crewErrorCode, crewGet, crewSetTier, ensureCrewDemoReady,
+  isAnonymousSession, isCrewFeatureOn, isDemoAuthState, loadTierReportState, saveTierReportState,
+  shouldAttemptTierReport, shouldReportTier, tierReportPayload, type CrewMember, type CrewState,
+  type TierReportState,
 } from "../lib/crewClient";
 import { isLoggedOut } from "../lib/screenStates";
 
@@ -131,6 +132,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   aRef.current = A;
   const sRef = useRef(S);
   sRef.current = S;
+  // 부팅 때 저장소를 못 읽었는지(막힌 브라우저·깨진 JSON 등) — 못 읽은 걸 "기록 없음"으로
+  // 착각해 티어를 지우는 보고를 보내면 안 되므로(D1 재검수 피드백 5번), 한 번만 고정해 둡니다.
+  const storageReadFailedRef = useRef(didLoadStorageFail());
   const [CO, setCO] = useState<Course | null>(null);
   const [COURSES, setCOURSES] = useState<Course[] | null>(null);
   const [BOARD, setBOARD] = useState<BoardRow[] | null>(null);
@@ -186,6 +190,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const crewUidRef = useRef(A.uid);
   const reloadCrew = useCallback((forUid: string | undefined) => {
     if (!isCrewFeatureOn()) return;
+    // 실제 서버에서는 로그인한 적 없으면(세션 없음) 조회 자체를 보내지 않고 바로 "크루
+    // 없음"으로 봅니다(D1 재검수 피드백 7번) — 세션 없이 조회하면 서버가 오류로 끝내서
+    // 괜히 "잠시 후 다시 시도해 주세요"가 뜹니다. 가짜(검수용) 서버는 그대로 둡니다 —
+    // crewDemo 시나리오는 세션 없이 열어보는 방식이라, 여기서 막으면 그 검수가 깨집니다.
+    if (crewBackendMode() === "real" && !aRef.current.token) {
+      setCrewLoad({ k: "ok", crew: null, offline: false });
+      return;
+    }
     const myReq = ++crewReqRef.current;
     setCrewLoad((prev) => (prev.k === "ok" ? prev : { k: "loading" }));
     crewGet(aRef.current).then(
@@ -231,26 +243,67 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
 
+  // 크루가 없어지면(나가거나 내보내짐) 보고 상태를 지웁니다 — 안 지우면 같은 크루에 다시
+  // 들어왔을 때 crew_id/값이 그대로라 "이미 보냈다"고 보고 다시 보고하지 않습니다
+  // (D1 재검수 피드백 3번).
+  const lastReportedRef = useRef<{ uid: string; state: TierReportState } | undefined>(undefined);
+  useEffect(() => {
+    if (crewLoad.k === "ok" && !crewLoad.crew) {
+      lastReportedRef.current = undefined;
+      clearTierReportState();
+    }
+  }, [crewLoad]);
+
   // 티어 보고(D1) — crewSetTier/shouldReportTier/tierReportPayload를 이 한 곳에서만 부릅니다.
   // 연달아 여러 번 바뀌어도(기록을 여러 개 한꺼번에 지우는 등) 마지막 값 하나만 보고하도록
-  // 타이머로 모읍니다. ?crewReport=1이 없으면(기본) 아무것도 안 함 — 검수용 가짜 시나리오의
-  // 티어 값을 덮어쓰지 않기 위해서입니다.
+  // 타이머로 모읍니다. shouldAttemptTierReport()가 꺼져 있으면(기본, 가짜 서버에서 ?crewReport
+  // 없을 때) 아무것도 안 함 — 검수용 가짜 시나리오의 티어 값을 덮어쓰지 않기 위해서입니다.
   const reportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (!isTierReportOn()) return;
-    if (crewLoad.k !== "ok" || !crewLoad.crew) return;
+  const reportInFlightRef = useRef(false);
+  const crewLoadRef = useRef(crewLoad);
+  crewLoadRef.current = crewLoad;
+  const scheduleTierReport = useCallback(() => {
+    // 값이 디바운스(600ms) 안에 원래대로 돌아와도 앞서 예약한 보고가 나가지 않도록, 판단
+    // 전에 먼저 지웁니다(D1 재검수 피드백 6번).
+    if (reportTimerRef.current) {
+      clearTimeout(reportTimerRef.current);
+      reportTimerRef.current = null;
+    }
+    if (reportInFlightRef.current) return; // 끝나면(.finally) 다시 불러서 최신 값으로 판단
+    if (!shouldAttemptTierReport()) return;
+    const load = crewLoadRef.current;
+    if (load.k !== "ok" || !load.crew) return;
     const uidNow = aRef.current.uid;
     if (!uidNow) return;
-    const crewId = crewLoad.crew.id;
-    const payload = tierReportPayload(S.runs, S.tierGender, S.tierBirthYear);
+    if (storageReadFailedRef.current) return; // 기록을 못 읽었으면 보고하지 않음(피드백 5번)
+    const crewId = load.crew.id;
+    const payload = tierReportPayload(sRef.current.runs, sRef.current.tierGender, sRef.current.tierBirthYear);
     const month = kstMonth();
-    const prev = loadTierReportState(uidNow);
-    if (!shouldReportTier(prev, payload, crewId, month)) return;
-    if (reportTimerRef.current) clearTimeout(reportTimerRef.current);
+    const prev = (lastReportedRef.current && lastReportedRef.current.uid === uidNow)
+      ? lastReportedRef.current.state
+      : loadTierReportState(uidNow);
+    const serverTierName = load.crew.members.find((m) => m.is_me)?.tier_name ?? null;
+    // 저장이 막힌 브라우저에서 보고가 끝없이 반복되지 않도록, prev를 메모리에도 두고 비교
+    // 합니다(저장이 실패해도 메모리 값은 남아서 이번 세션 안에서는 같은 값을 또 보내지
+    // 않음, 피드백 2번). 서버가 보여주는 내 tier_name이 보낼 값과 다르면(기기가 바뀌는 등)
+    // prev가 같아 보여도 다시 보냅니다(피드백 3번).
+    const needsReport = shouldReportTier(prev, payload, crewId, month) || serverTierName !== payload.tier_name;
+    if (!needsReport) return;
+    if (payload.tier_name === null) {
+      // 비우는 보고는 조심 — 이 기기에서 이 uid로 보고한 적이 없으면(메일 연결 뒤 새
+      // 휴대폰처럼, 기록이 아직 안 내려온 것일 수 있음) 보내지 않고, 서버에 이미 티어가
+      // 없으면 보낼 필요가 없습니다(피드백 4번).
+      if (!prev) return;
+      if (serverTierName === null) return;
+    }
     reportTimerRef.current = setTimeout(() => {
+      reportTimerRef.current = null;
+      reportInFlightRef.current = true;
       crewSetTier(aRef.current, crewId, payload.tier_name, payload.tier_until).then(
         () => {
-          saveTierReportState(uidNow, { crew_id: crewId, tier_name: payload.tier_name, tier_until: payload.tier_until, reportedMonth: month });
+          const nextState: TierReportState = { crew_id: crewId, tier_name: payload.tier_name, tier_until: payload.tier_until, reportedMonth: month };
+          lastReportedRef.current = { uid: uidNow, state: nextState };
+          saveTierReportState(uidNow, nextState);
           reloadCrewRef.current(uidNow);
         },
         (e: unknown) => {
@@ -258,12 +311,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // 멤버가 아니게 됐으면(나가거나 내보내진 뒤) 남은 보고 상태를 지우고 크루를 다시 받음.
           const code = crewErrorCode(e);
           if (code === "not_a_member" || code === "crew_not_found") {
+            lastReportedRef.current = undefined;
             clearTierReportState();
             reloadCrewRef.current(uidNow);
           }
         },
-      );
+      ).finally(() => {
+        reportInFlightRef.current = false;
+        scheduleTierReport(); // 끝나면 최신 값으로 다시 판단(피드백 6번)
+      });
     }, 600);
+  }, []);
+  const scheduleTierReportRef = useRef(scheduleTierReport);
+  scheduleTierReportRef.current = scheduleTierReport;
+  useEffect(() => {
+    scheduleTierReportRef.current();
+    return () => {
+      if (reportTimerRef.current) {
+        clearTimeout(reportTimerRef.current);
+        reportTimerRef.current = null;
+      }
+    };
   }, [crewLoad, S.runs, S.tierGender, S.tierBirthYear]);
 
   // ensureToken이 백그라운드에서 갱신한 세션(새 access/refresh 토큰)을 바로 저장/반영 —
@@ -383,7 +451,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => { window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 오프라인 띠(오프라인이거나 조회 실패)가 떠 있다가 사라지는 순간(원인이 뭐든) "다시 연결됐어요"를
@@ -565,7 +632,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale,
       afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, crewLoad, reloadCrew, crewTabActive, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
+    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, crewLoad, reloadCrew, crewTabActive, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

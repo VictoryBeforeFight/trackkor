@@ -8,6 +8,7 @@ import {
   crewNickOf,
   ensureCrewDemoReady,
   isDemoAuthState,
+  shouldAttemptTierReport,
   signInAnonymously,
 } from "./crewClient";
 import { peekCrewFake, resetCrewFake } from "./crewFake";
@@ -161,5 +162,27 @@ describe("isDemoAuthState — 가짜 익명 세션은 저장하면 안 된다는
     await loadMe(reloaded);
     expect(fetchMock).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("shouldAttemptTierReport — 실제 서버에서는 주소 값과 상관없이 늘 켜짐(D1 재검수 피드백 1번)", () => {
+  const realLS = (globalThis as any).localStorage;
+  beforeEach(() => {
+    (globalThis as any).localStorage = fakeLocalStorage();
+  });
+  afterEach(() => {
+    (globalThis as any).localStorage = realLS;
+  });
+
+  it("real이면 ?crewReport 없어도 true", () => {
+    localStorage.setItem(CREW_FEATURE_KEY, "1");
+    expect(shouldAttemptTierReport("real")).toBe(true);
+  });
+  it("demo면 ?crewReport=1 없이는 false", () => {
+    localStorage.setItem(CREW_FEATURE_KEY, "1");
+    expect(shouldAttemptTierReport("demo")).toBe(false);
+  });
+  it("off면(크루 기능 자체가 꺼짐) false", () => {
+    expect(shouldAttemptTierReport("off")).toBe(false);
   });
 });

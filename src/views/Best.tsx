@@ -263,12 +263,23 @@ function CrewOrCourse() {
   // 크루 탭을 열지 않아도 티어가 보고돼야 해서 조회 코드 자체를 거기로 올렸습니다. 이 화면은
   // 그 상태를 보여주기만 합니다(탭 전환은 여기 고유의 UI 상태라 그대로 둠).
   const { A, crewLoad: load, reloadCrew, online, setCrewTabActive } = useApp();
-  const [tab, setTab] = useState<"crew" | "course">("course");
-  const autoAppliedRef = useRef(false);
+  // 마운트 시점에 이미 받아 둔 정보가 있으면(이전에 연 적이 있어 크루 상태가 이미
+  // "ok") 처음부터 맞는 탭으로 엽니다 — 잠깐 "코스"로 떴다가 넘어가는 깜빡임 없이
+  // (D1 재검수 피드백 8번).
+  const [tab, setTab] = useState<"crew" | "course">(() => (load.k === "ok" && load.crew ? "crew" : "course"));
+  const autoAppliedRef = useRef(load.k === "ok");
+  // 사람이 탭을 직접 골랐으면, 아직 불러오는 중이던 정보가 나중에 도착해도 자동으로
+  // 바꾸지 않습니다(피드백 8번 — crewFault=slow일 때 "크루"를 눌러도 다 받은 뒤
+  // "코스"로 튕기는 버그).
+  const userPickedRef = useRef(false);
+  const pickTab = (t: "crew" | "course") => {
+    userPickedRef.current = true;
+    setTab(t);
+  };
 
   // 처음 "성공"으로 바뀌는 순간 딱 한 번, 크루가 있으면 크루 탭으로, 없으면 코스 탭으로.
   useEffect(() => {
-    if (autoAppliedRef.current || load.k !== "ok") return;
+    if (autoAppliedRef.current || userPickedRef.current || load.k !== "ok") return;
     autoAppliedRef.current = true;
     setTab(load.crew ? "crew" : "course");
   }, [load]);
@@ -286,8 +297,8 @@ function CrewOrCourse() {
     <>
       {tab === "course" && <p className="sub">코스를 골라 환산 기록 순위를 봐요</p>}
       <div className="crewtoggle" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === "crew"} onClick={() => setTab("crew")}>크루</button>
-        <button type="button" role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>코스</button>
+        <button type="button" role="tab" aria-selected={tab === "crew"} onClick={() => pickTab("crew")}>크루</button>
+        <button type="button" role="tab" aria-selected={tab === "course"} onClick={() => pickTab("course")}>코스</button>
       </div>
       {tab === "crew" ? (
         load.k === "loading" ? <div className="empty">불러오는 중이에요…</div>

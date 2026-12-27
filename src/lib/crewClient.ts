@@ -79,6 +79,14 @@ function useReal(): boolean {
   return crewBackendMode() === "real";
 }
 
+/** 실제로 티어를 보고해도 되는지 — 실제 서버(crewBackendMode()==="real")에서는 항상 true,
+ * 그 전(off/demo)에는 ?crewReport=1일 때만(검수용 가짜 시나리오 값을 덮지 않기 위해서).
+ * mode를 인자로 받는 건 crewBackendMode()가 CREW_SERVER_READY라는 상수에 묶여 있어 테스트에서
+ * "real"을 직접 흉내낼 수 없기 때문입니다(검수 피드백 1번). */
+export function shouldAttemptTierReport(mode: CrewBackendMode = crewBackendMode()): boolean {
+  return mode === "real" || isTierReportOn();
+}
+
 /** 가짜(검수용) 익명 세션인지 — 실제 서버가 준비되기 전(crewBackendMode가 "real"이 아닐
  * 때)의 익명 세션은 전부 crewFake.ts가 만든 테스트용입니다. 이건 진짜 로그인 저장 자리
  * (track_auth_v1)에 저장하면 안 됩니다 — 저장하면 새로고침 때 loadMe/ensureToken이 그
