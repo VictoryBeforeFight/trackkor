@@ -19,6 +19,13 @@ export function UserIcon() {
     </svg>
   );
 }
+export function CheckIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12.5l5 5L20 6" />
+    </svg>
+  );
+}
 export function PhoneIllus() {
   return (
     <svg viewBox="0 0 48 64" width="48" height="64" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

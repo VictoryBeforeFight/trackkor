@@ -53,7 +53,8 @@ export function playTierUp(
   turn: HTMLImageElement | null,
   still: HTMLImageElement,
   family: string,
-  calm: boolean
+  calm: boolean,
+  onDone?: () => void
 ): () => void {
   flood.style.position = "absolute";
   medal.style.transform = "none";
@@ -82,7 +83,10 @@ export function playTierUp(
     reveal.style.opacity = String(v);
     reveal.style.transform = "translateY(" + (1 - v) * 20 + "px)";
     reveal.style.pointerEvents = v > 0.5 ? "" : "none";
-    if (ms >= 3600) flood.parentElement!.style.background = art.b;
+    if (ms >= 3600) {
+      flood.parentElement!.style.background = art.b;
+      if (onDone) onDone();
+    }
   }
   // turn이 없을 때 set()은 drawTurn을 건너뛰므로, 캔버스에 정지 메달을 미리 그려 둡니다(움직임 줄이기 포함)
   if (!turn) {
@@ -254,7 +258,9 @@ export function shareTierColorCard(gradeName: string, score: number, family: str
   });
 }
 
-/* 시즌 카드 — drawTierCard의 색 카드에 시즌 이름·기간 한 줄만 더합니다(색 카드만, 사진 카드는 없음) */
+/* 시즌 카드 — drawTierCard의 색 카드에 시즌 이름·기간을 더합니다(색 카드만, 사진 카드는 없음).
+   메달(20,256,1040,1040) 위, 원형 메달 바깥 모서리 자리에 둬서 아래쪽(인스타 UI가 가리는 1580
+   아래)과 안 겹치게 합니다 — 검수에서 1620은 가려진다는 지적을 받아 366으로 옮겼습니다. */
 export function drawSeasonCard(
   seasonLabel: string, dateRange: string, gradeName: string, score: number, medalImg: HTMLImageElement | null
 ): HTMLCanvasElement {
@@ -262,10 +268,14 @@ export function drawSeasonCard(
   const ctx = cv.getContext("2d")!;
   const family = gradeName.split(" ")[0];
   const art = TIER_ART[family];
-  ctx.textAlign = "left";
+  const W = cv.width;
   ctx.fillStyle = art.on;
-  ctx.font = "600 38px 'Pretendard Variable',sans-serif";
-  ctx.fillText(`${seasonLabel} · ${dateRange}`, 72, 1620);
+  ctx.textAlign = "left";
+  ctx.font = "700 48px 'Pretendard Variable',sans-serif";
+  ctx.fillText(seasonLabel, 72, 366);
+  ctx.textAlign = "right";
+  ctx.font = "500 34px 'Pretendard Variable',sans-serif";
+  ctx.fillText(dateRange, W - 72, 366);
   return cv;
 }
 export function shareSeasonColorCard(

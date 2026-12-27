@@ -40,6 +40,11 @@ export function seasonDateRange(s: Pick<Season, "from" | "to">): string {
   const f = parseD(s.from), t = parseD(s.to);
   return `${f.getMonth() + 1}월 ${f.getDate()}일 ~ ${t.getMonth() + 1}월 ${t.getDate()}일`;
 }
+/* 날짜 하나를 "1월 1일"로 — 마무리 화면 문장("1월 1일부터 ~까지")과 이번 시즌 칸 progress bar 양 끝용 */
+export function seasonDay(dateStr: string): string {
+  const d = parseD(dateStr);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
 export function seasonOrd(k: SeasonKey): number {
   return k.year * 4 + k.num;
 }

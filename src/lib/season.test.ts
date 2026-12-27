@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Run } from "./tier";
 import {
-  allSeasonsWithRuns, currentSeasonView, pastSeasonsWithRuns, previousSeasonKey, seasonDateRange, seasonFinaleDue,
+  allSeasonsWithRuns, currentSeasonView, pastSeasonsWithRuns, previousSeasonKey, seasonDateRange, seasonDay, seasonFinaleDue,
   seasonIGa, seasonKeyOf, seasonKeyStr, seasonLabel, seasonMonthRange, seasonProgress, seasonRange,
 } from "./season";
 
@@ -133,9 +133,11 @@ describe("조사·기간 표시", () => {
     expect(seasonIGa("2027 시즌 3")).toBe("이");
     expect(seasonIGa("2027 시즌 4")).toBe("가");
   });
-  it("seasonMonthRange / seasonDateRange", () => {
+  it("seasonMonthRange / seasonDateRange / seasonDay", () => {
     expect(seasonMonthRange({ year: 2027, num: 3 })).toBe("7월 ~ 9월");
     expect(seasonDateRange({ from: "2027-01-01", to: "2027-03-31" })).toBe("1월 1일 ~ 3월 31일");
+    expect(seasonDay("2027-01-01")).toBe("1월 1일");
+    expect(seasonDay("2027-03-31")).toBe("3월 31일");
   });
 });
 

@@ -30,7 +30,7 @@ function twoSeasonsAgoKey(): string {
 
 const seasonLabel = (key: string) => {
   const [y, n] = key.split("-");
-  return `${y} 시즌 ${n} 마무리`;
+  return `${y} 시즌 ${n}`;
 };
 
 test("끝난 시즌 기록이 있고 아직 안 봤으면 마무리 화면이 뜸", async ({ page }) => {
@@ -42,8 +42,8 @@ test("끝난 시즌 기록이 있고 아직 안 봤으면 마무리 화면이 �
     }));
   }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
   await page.goto("/#tier");
-  await expect(page.getByText(seasonLabel(prevSeasonKey()))).toBeVisible();
-  await expect(page.locator(".season-finale .promo-actions .btn.ghost")).toBeVisible();
+  await expect(page.locator(".season-finale-title")).toContainText(seasonLabel(prevSeasonKey()));
+  await expect(page.locator(".season-finale-close")).toBeVisible();
 });
 
 test("이미 확인한 시즌이면 마무리 화면이 안 뜸", async ({ page }) => {
@@ -72,7 +72,7 @@ test("확인 후 새로고침해도 다시 안 뜸(저장소에 확인 표시)",
   }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
   await page.goto("/#tier");
   await expect(page.locator(".season-finale")).toBeVisible();
-  await page.locator(".season-finale .promo-actions .btn.ghost").click();
+  await page.locator(".season-finale-close").click();
   await expect(page.locator(".season-finale")).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".season-finale")).toHaveCount(0);
@@ -156,8 +156,9 @@ test("이번 시즌에 기록이 없어도 이번 시즌 칸이 보이고, 안�
   }, { seen: prevSeasonKey() });
   await page.goto("/#tier");
   await expect(page.locator(".season-card")).toBeVisible();
-  await expect(page.locator(".season-card")).toContainText("5km 한 번이면 이번 시즌 메달이 생겨요");
-  await expect(page.locator(".season-card .season-reassure")).toHaveText("시즌이 바뀌어도 지금 티어는 그대로예요");
+  await expect(page.locator(".season-card")).toContainText("5km 한 번이면 시즌 메달이 생겨요");
+  // 유일한 기록이 2025-01-10이라 지금 티어도 쉬는 중 — 안심 문구가 쉬는 중 버전으로 나옴
+  await expect(page.locator(".season-card-reassure")).toHaveText("쉬는 중이어도 티어는 지워지지 않아요. 5km 한 번이면 돌아와요.");
 });
 
 test("지난 시즌 목록에서 누르면 그 시즌의 색 카드가 바로 다운로드됨", async ({ page }) => {

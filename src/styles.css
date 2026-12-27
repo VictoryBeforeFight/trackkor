@@ -198,36 +198,54 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 /* 티어 상세 — 회전 메달 */
 .tier-medal-wrap{display:flex;justify-content:center;margin:-4px 0 6px}
-.tier-medal-wrap canvas{width:190px;height:190px;touch-action:none}
+.tier-medal-wrap canvas{width:160px;height:160px;touch-action:none}
+/* 이번 시즌 칸과 헷갈리지 않게, 색 판의 메달은 "지금 티어"임을 밝혀 둡니다 */
+.hero-nowlabel{display:block;font-size:14px;font-weight:700}
 
 /* 이번 시즌 칸 */
-.season-card{padding:14px 16px}
-.season-card-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.season-card-head img{width:44px;height:44px;object-fit:contain;flex:none}
-.season-card-head b{display:block;font-size:14.5px;font-weight:800}
-.season-card-head span{display:block;font-size:12.5px;color:var(--muted)}
-.season-progress{height:5px;border-radius:99px;background:var(--surface);overflow:hidden;margin-bottom:6px}
+.season-card{background:var(--surface);border-radius:18px;padding:16px 16px 14px}
+.season-card-row1{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.season-card-row1 b{font-size:18px;font-weight:800}
+.season-card-row1 span{font-size:13px;font-weight:700;color:var(--muted)}
+.season-card-row2{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.season-card-medal{width:76px;height:76px;object-fit:contain;flex:none}
+.season-card-medal.empty{filter:brightness(0) invert(1);opacity:.15}
+@media (prefers-color-scheme: light){
+  .season-card-medal.empty{filter:brightness(0);opacity:.13}
+}
+.season-card-sub{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.season-card-grade{display:block;font-size:26px;font-weight:900}
+.season-card-empty-title{display:block;font-size:16px;font-weight:700}
+.season-card-bar{margin-bottom:12px}
+.season-progress{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin-bottom:6px}
 .season-progress-fill{height:100%;border-radius:99px;background:var(--fg)}
-.season-days{margin:0;font-size:12.5px;color:var(--muted)}
-.season-reassure{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+.season-bar-labels{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.season-card-reassure{display:flex;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.season-card-reassure svg{flex:none}
+.season-card-reassure span{font-size:14px;font-weight:600}
 
 /* 지난 시즌 목록 */
-.season-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
-.season-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface-2);border-radius:10px;padding:9px 12px}
-.season-row img{width:32px;height:32px;object-fit:contain;flex:none}
+.season-list-title{font-size:18px;font-weight:800;margin-bottom:4px}
+.season-empty{background:var(--surface);border-radius:18px;padding:18px 16px}
+.season-empty b{display:block;font-size:16px;font-weight:700;margin-bottom:4px}
+.season-empty span{font-size:14px;color:var(--muted)}
+.season-list{display:flex;flex-direction:column}
+.season-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:68px;border-bottom:1px solid var(--line);padding:10px 0}
+.season-row img{width:52px;height:52px;object-fit:contain;flex:none}
 .season-row-main{flex:1;min-width:0}
-.season-row-main b{display:block;font-size:13.5px;font-weight:700}
-.season-row-main span{display:block;font-size:12px;color:var(--muted)}
-.season-row-score{font-size:13px;font-weight:700;color:var(--muted);flex:none}
+.season-row-main b{display:block;font-size:16px;font-weight:700}
+.season-row-main span{display:block;font-size:13.5px;color:var(--muted)}
+.season-row-grade{font-size:16px;font-weight:800;flex:none}
+.season-row-chev{flex:none;color:var(--muted)}
 
 /* 메달장 */
 .medalshelf{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px;margin-bottom:4px}
 .medal-slot{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
 .medal-slot img{width:100%;max-width:60px;height:auto;aspect-ratio:1/1;object-fit:contain}
 .medal-slot b{font-size:13px;font-weight:700;color:var(--muted)}
-.medal-slot span{font-size:13px;color:var(--muted)}
+.medal-slot span{font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
 .medal-slot.on b{color:var(--fg)}
-.medal-slot.on span{color:var(--fg);font-weight:700}
+.medal-slot.on.cur span{color:var(--fg);font-weight:700}
 .medal-slot.off img{filter:brightness(0) invert(1);opacity:.13}
 /* 이 블록이 위쪽 라이트모드 미디어쿼리보다 소스 순서상 뒤라서, 거기 두면 이 규칙한테 져 보이지 않게 됩니다 —
    그래서 어두운 기본값 바로 뒤, 같은 자리에 둡니다 */
@@ -249,7 +267,16 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .promo-text h2{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.02em}
 .promo-score{color:var(--muted);font-family:var(--num);font-size:15px;margin:0}
 .promo-actions{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;margin-top:26px}
-.season-finale-box{margin:12px 0 0;font-size:14px;opacity:.85}
+/* 시즌 마무리 — 제목/부제/상자/버튼은 승급 연출의 기본값을 덮어씁니다(색은 전부 art.on, 투명도 없음) */
+.promo-text .season-finale-title{margin:0 0 8px;font-size:30px;font-weight:900;line-height:1.2;letter-spacing:-.02em}
+.season-finale-sub{font-size:15px;font-weight:600;margin:0 0 14px}
+.season-finale-box{margin:0;border-radius:16px;padding:12px 14px;text-align:left}
+.season-finale-box p{margin:0}
+.season-finale-box p:first-child{font-size:15px;font-weight:700;margin-bottom:2px}
+.season-finale-box p + p{font-size:14px}
+.season-finale-cta{height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;width:100%}
+.season-finale-close{height:44px;background:none;font-weight:700;font-size:14px;width:100%}
+.season-finale-foot{margin:0;font-size:13px;font-weight:600;text-align:center}
 
 .empty{text-align:center;color:var(--muted);font-size:13.5px;padding:34px 18px;border:1px dashed var(--line);border-radius:16px}
 .empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}

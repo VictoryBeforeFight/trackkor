@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { parseD, todayISO, weeksSince } from "../lib/date";
 import { fmtPace, fmtTime } from "../lib/pace";
 import { computeTier, hasUsableRun, medalShelf, tierImg, tierStep, TIER_ART } from "../lib/tier";
-import { currentSeasonView, pastSeasonsWithRuns, seasonMonthRange, seasonDateRange, type Season } from "../lib/season";
+import { currentSeasonView, pastSeasonsWithRuns, seasonDateRange, seasonDay, seasonIGa, seasonMonthRange, type Season } from "../lib/season";
 import { decideTierViewState } from "../lib/screenStates";
 import { trackTier } from "../lib/analytics";
 import { shareSeasonColorCard } from "../lib/shareCard";
@@ -10,6 +10,7 @@ import { useApp } from "../state/AppContext";
 import HeroHead from "../components/HeroHead";
 import TierMedalCanvas from "../components/TierMedalCanvas";
 import TierGraph from "../components/TierGraph";
+import { CheckIcon } from "../components/Icons";
 
 function NoProfileScreen() {
   const { S, openSheet } = useApp();
@@ -63,60 +64,88 @@ function NoRecordScreen() {
 }
 
 /* 이번 시즌 칸 — 이번 시즌에 점수로 쓸 기록이 없어도(grade: null) 기간·진행률은 보여줍니다.
-   현재 티어(56일 기준)는 이 칸과 상관없이 그대로라서, 안심 문구를 늘 같이 둡니다. */
-function CurrentSeasonCard({ season }: { season: NonNullable<ReturnType<typeof currentSeasonView>> }) {
+   현재 티어(56일 기준)는 이 칸과 상관없이 그대로라서, 안심 문구를 늘 같이 두되 쉬는 중이면 문구가 바뀝니다. */
+function CurrentSeasonCard({ season, resting }: { season: NonNullable<ReturnType<typeof currentSeasonView>>; resting: boolean }) {
   const pct = season.total ? Math.round((season.passed / season.total) * 100) : 0;
   const daysText = season.daysLeft > 0 ? `${season.daysLeft}일 남음` : "오늘 끝나요";
   return (
-    <div className="tip flat season-card">
-      {season.grade ? (
-        <div className="season-card-head">
-          <img src={tierImg(season.grade.family, tierStep(season.grade.name), "s")} alt="" loading="lazy" />
-          <div>
-            <b>{season.label} · {season.grade.name}</b>
-            <span>{season.score}점</span>
-          </div>
+    <div className="season-card">
+      <div className="season-card-row1">
+        <b>{season.label}</b>
+        <span>{daysText}</span>
+      </div>
+      <div className="season-card-row2">
+        {season.grade ? (
+          <>
+            <img className="season-card-medal" src={tierImg(season.grade.family, tierStep(season.grade.name), "s")} alt="" loading="lazy" />
+            <div>
+              <span className="season-card-sub">이번 시즌 최고 티어</span>
+              <b className="season-card-grade">{season.grade.name}</b>
+            </div>
+          </>
+        ) : (
+          <>
+            <img className="season-card-medal empty" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" />
+            <div>
+              <b className="season-card-empty-title">5km 한&nbsp;번이면 시즌 메달이 생겨요</b>
+              <span className="season-card-sub">{seasonDay(season.from)}부터 달린 기록으로 정해요</span>
+            </div>
+          </>
+        )}
+      </div>
+      <div className="season-card-bar">
+        <div
+          className="season-progress" role="img"
+          aria-label={`시즌 ${season.total}일 중 ${season.passed}일 지남`}
+        >
+          <div className="season-progress-fill" style={{ width: `${pct}%` }} />
         </div>
-      ) : (
-        <div className="season-card-head">
-          <div>
-            <b>{season.label}</b>
-            <span>5km 한 번이면 이번 시즌 메달이 생겨요</span>
-          </div>
+        <div className="season-bar-labels">
+          <span>{seasonDay(season.from)}</span>
+          <span>{seasonDay(season.to)}</span>
         </div>
-      )}
-      <div className="season-progress"><div className="season-progress-fill" style={{ width: `${pct}%` }} /></div>
-      <p className="season-days">{daysText}</p>
-      <p className="season-reassure">시즌이 바뀌어도 지금 티어는 그대로예요</p>
+      </div>
+      <div className="season-card-reassure">
+        <CheckIcon size={20} />
+        <span>{resting ? "쉬는 중이어도 티어는 지워지지 않아요. 5km 한\u00A0번이면 돌아와요." : "시즌이 바뀌어도 지금 티어는 그대로예요."}</span>
+      </div>
     </div>
   );
 }
 
-/* 지난 시즌 목록 — 누르면 그 시즌의 색 카드를 바로 만들어요(사진 카드는 없음) */
-function PastSeasonsList({ seasons }: { seasons: Season[] }) {
-  if (!seasons.length) return null;
+/* 지난 시즌 목록 — 누르면 그 시즌의 색 카드를 바로 만들어요(사진 카드는 없음).
+   지난 시즌이 아직 없어도 숨기지 않고, 언제 생기는지 알려줍니다. */
+function PastSeasonsList({ seasons, currentSeason }: { seasons: Season[]; currentSeason: NonNullable<ReturnType<typeof currentSeasonView>> }) {
   return (
     <>
       <div style={{ height: 16 }} />
-      <p className="hint" style={{ marginBottom: 8 }}>지난 시즌</p>
-      <div className="season-list">
-        {seasons.map((s) => (
-          <button
-            key={s.key} type="button" className="season-row"
-            onClick={() => {
-              trackTier("share");
-              shareSeasonColorCard(s.label, seasonDateRange(s), s.grade.name, s.score, s.grade.family, tierStep(s.grade.name));
-            }}
-          >
-            <img src={tierImg(s.grade.family, tierStep(s.grade.name), "s")} alt="" loading="lazy" />
-            <span className="season-row-main">
-              <b>{s.label}</b>
-              <span>{seasonMonthRange(s)} · {s.grade.name}</span>
-            </span>
-            <span className="season-row-score">{s.score}점</span>
-          </button>
-        ))}
-      </div>
+      <p className="season-list-title">지난 시즌</p>
+      {seasons.length ? (
+        <div className="season-list">
+          {seasons.map((s) => (
+            <button
+              key={s.key} type="button" className="season-row"
+              onClick={() => {
+                trackTier("share");
+                shareSeasonColorCard(s.label, seasonDateRange(s), s.grade.name, s.score, s.grade.family, tierStep(s.grade.name));
+              }}
+            >
+              <img src={tierImg(s.grade.family, tierStep(s.grade.name), "s")} alt="" loading="lazy" />
+              <span className="season-row-main">
+                <b>{s.label}</b>
+                <span>{seasonMonthRange(s)}</span>
+              </span>
+              <span className="season-row-grade">{s.grade.name}</span>
+              <svg className="season-row-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="season-empty">
+          <b>지난 시즌은 아직 없어요</b>
+          <span>{currentSeason.label}{seasonIGa(currentSeason.label)} 끝나는 {seasonDay(currentSeason.to)} 뒤에 여기에 남아요.</span>
+        </div>
+      )}
     </>
   );
 }
@@ -153,17 +182,20 @@ export default function Tier() {
     body = <p>가장 높은 티어예요.</p>;
   }
 
+  const curSeason = currentSeasonView(S.runs, S.tierGender, S.tierBirthYear, todayISO())!;
+
   return (
     <>
       <div className="herobleed center" style={{ background: `linear-gradient(160deg, ${art.a}, ${art.b})`, color: art.on }}>
         <HeroHead color={art.on} />
         <TierMedalCanvas family={t.grade.family} step={tierStep(t.grade.name)} grayscale={t.resting} />
+        <span className="hero-nowlabel">지금 티어</span>
         <span className="hero-tiername">{t.grade.name}{t.resting && <span className="hero-badge" style={{ background: art.on === "#FFFFFF" ? "rgba(255,255,255,.22)" : "rgba(20,22,26,.22)" }}>쉬는 중</span>}</span>
         <span className="hero-score">예상 {t.score}점</span>
       </div>
       <button className="btn cardbtn" type="button" onClick={() => openSheet({ type: "cardChoice" })}>인증 카드 만들기</button>
       <div style={{ height: 16 }} />
-      <CurrentSeasonCard season={currentSeasonView(S.runs, S.tierGender, S.tierBirthYear, todayISO())!} />
+      <CurrentSeasonCard season={curSeason} resting={t.resting} />
       <div style={{ height: 20 }} />
       {body}
       <div style={{ height: 6 }} />
@@ -176,13 +208,13 @@ export default function Tier() {
       <p className="hint" style={{ marginBottom: 8 }}>메달장</p>
       <div className="medalshelf">
         {medalShelf(S.runs, S.tierGender, S.tierBirthYear).map((slot) => (
-          <div className={"medal-slot" + (slot.reached ? " on" : " off")} key={slot.family}>
+          <div className={"medal-slot" + (slot.reached ? " on" : " off") + (slot.sub === "지금 티어" ? " cur" : "")} key={slot.family}>
             <img src={tierImg(slot.family, slot.step, "s")} alt="" loading="lazy" />
             <b>{slot.family}</b><span>{slot.sub}</span>
           </div>
         ))}
       </div>
-      <PastSeasonsList seasons={pastSeasonsWithRuns(S.runs, S.tierGender, S.tierBirthYear, todayISO())} />
+      <PastSeasonsList seasons={pastSeasonsWithRuns(S.runs, S.tierGender, S.tierBirthYear, todayISO())} currentSeason={curSeason} />
       <div style={{ height: 16 }} />
       <button className="btn ghost sm" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>성별·출생연도 수정</button>
       <details style={{ marginTop: 14 }}>

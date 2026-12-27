@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { TIER_ART, computeTier, tierImg, tierStep } from "../lib/tier";
-import { currentSeasonView, seasonDateRange, type Season } from "../lib/season";
+import { TIER_ART, computeTier, eul, eun, ro, tierImg, tierStep } from "../lib/tier";
+import { currentSeasonView, seasonDateRange, seasonDay, type Season } from "../lib/season";
 import { loadImg, playTierUp, shareSeasonColorCard } from "../lib/shareCard";
 import { todayISO } from "../lib/date";
 import { trackTier } from "../lib/analytics";
@@ -38,9 +38,11 @@ export default function SeasonFinaleOverlay({ season }: { season: Season }) {
       if (started || closed || !still) return;
       started = true;
       timers.forEach((id) => clearTimeout(id));
-      stop = playTierUp(cv, flood, reveal, turn || null, still, family, reduced);
-      // playTierUp이 3.6초 뒤 단색(art.b)으로 끝내는데, 시즌 마무리는 그라디언트로 남깁니다.
-      if (reduced) applyGradient(); else timers.push(setTimeout(applyGradient, 3650));
+      // playTierUp이 회전이 끝나는 바로 그 프레임에 단색(art.b)으로 바꾸는데, 시즌 마무리는
+      // 그라디언트로 남겨야 해서 onDone으로 같은 순간에 덮어씁니다. 느린 기기라 회전이 늦게
+      // 끝나도 고정 시간(setTimeout)이 아니라 실제 끝나는 시점에 맞춰져서, 배경이 먼저
+      // 바뀌었다가 단색으로 되돌아가는 일이 없습니다.
+      stop = playTierUp(cv, flood, reveal, turn || null, still, family, reduced, applyGradient);
     }
     loadImg(tierImg(family, step)).then((im) => {
       if (closed || !im) return;
@@ -80,11 +82,17 @@ export default function SeasonFinaleOverlay({ season }: { season: Season }) {
 
   const cur = computeTier(S.runs, S.tierGender, S.tierBirthYear);
   const newSeason = currentSeasonView(S.runs, S.tierGender, S.tierBirthYear, todayISO());
-  const boxCopy = cur?.resting
-    ? "5km 한 번이면 티어가 돌아와요"
-    : newSeason?.grade
-    ? `${newSeason.label}도 벌써 시작했어요. 계속 이어가요`
-    : `${newSeason ? newSeason.label : "새 시즌"}, 같이 뛰어요`;
+  const newLabel = newSeason ? newSeason.label : "새 시즌";
+  let boxLine1: string, boxLine2: string;
+  if (cur?.resting) {
+    boxLine1 = `지금 티어 ${cur.grade.name}${eun(cur.grade.name)} 쉬는 중이에요`;
+    boxLine2 = `5km 한\u00A0번이면 티어가 돌아오고, ${newLabel} 메달도 생겨요.`;
+  } else {
+    boxLine1 = cur ? `지금 티어 ${cur.grade.name}${eun(cur.grade.name)} 그대로예요` : `${newLabel}가 시작됐어요`;
+    boxLine2 = newSeason?.grade
+      ? `${newLabel}${eun(newLabel)} ${seasonDay(newSeason.from)}에 시작했어요.`
+      : `${newLabel}${eun(newLabel)} ${newSeason ? seasonDay(newSeason.from) : ""}에 시작했어요. 5km 한\u00A0번이면 새 시즌 메달이 생겨요.`;
+  }
 
   function makeCard() {
     trackTier("share");
@@ -102,13 +110,21 @@ export default function SeasonFinaleOverlay({ season }: { season: Season }) {
       </div>
       <div className="promo-reveal" ref={revealRef}>
         <div className="promo-text">
-          <h2 style={{ color: art.on }}>{season.label} 마무리</h2>
-          <p className="promo-score" style={{ color: art.on }}>최고 {season.grade.name} · {season.score}점</p>
-          <p className="season-finale-box" style={{ color: art.on }}>{boxCopy}</p>
+          <h2 className="season-finale-title" style={{ color: art.on }}>
+            {season.label}{eul(season.label)}<br />{season.grade.name}{ro(season.grade.name)} 마쳤어요
+          </h2>
+          <p className="season-finale-sub" style={{ color: art.on }}>
+            {seasonDay(season.from)}부터 {seasonDay(season.to)}까지 가장 높았던 티어예요.
+          </p>
+          <div className="season-finale-box" style={{ background: `color-mix(in srgb, ${art.b} 45%, transparent)`, color: art.on }}>
+            <p>{boxLine1}</p>
+            <p>{boxLine2}</p>
+          </div>
         </div>
         <div className="promo-actions">
-          <button className="btn sm" type="button" onClick={makeCard}>시즌 카드 만들기</button>
-          <button className="btn ghost sm" type="button" onClick={closeSeasonFinale}>닫기</button>
+          <button className="season-finale-cta" type="button" style={{ background: art.on, color: art.b }} onClick={makeCard}>시즌 카드 만들기</button>
+          <button className="season-finale-close" type="button" style={{ color: art.on }} onClick={closeSeasonFinale}>닫기</button>
+          <p className="season-finale-foot" style={{ color: art.on }}>기록은 그대로 남아요. 파일 보관은 내 정보의 내보내기에서 할 수 있어요.</p>
         </div>
       </div>
     </div>
