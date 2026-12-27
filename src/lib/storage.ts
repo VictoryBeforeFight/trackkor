@@ -128,27 +128,51 @@ export function didSaveFailOnce(): boolean {
   return saveFailedOnce;
 }
 
+let authLoadFailedOnce = false;
+// track_auth_v1 읽기가 실패했는지(저장이 막힌 브라우저·시크릿 모드의 일부 설정 등) — 이때는
+// localStorage.getItem이 던지거나(일부 브라우저는 조용히 null) 값 자체를 믿을 수 없어서,
+// "로그인 안 함"(빈 객체)과 구분해 둡니다(D3 재검수). 읽을 때마다 다시 판단됩니다.
+export function didLoadAuthFail(): boolean {
+  return authLoadFailedOnce;
+}
 export function loadAuth(): AuthState {
   try {
     const raw = localStorage.getItem(AKEY);
+    authLoadFailedOnce = false;
     if (raw) return JSON.parse(raw);
   } catch {
-    /* ignore */
+    authLoadFailedOnce = true;
   }
   return {};
+}
+let authSaveFailedOnce = false;
+// 이번 실행(페이지를 새로 열 때까지) 중 저장이 한 번이라도 실패했는지 — 실패했었다면, 지금은
+// 운 좋게 한 번 더 시도해서 될 수도 있지만 "저장소가 메모리보다 못 믿을 수 있다"는 사실은
+// 그대로입니다(D3 재검수: 저장이 막힌 브라우저에서 로그인이 풀리던 문제 — 쓰기도 실패하는
+// 브라우저에서 저장소와 비교하면, 저장소의 옛 값(또는 빈 값)이 방금 한 로그인을 이기게 됨).
+export function didSaveAuthFail(): boolean {
+  return authSaveFailedOnce;
 }
 export function saveAuth(A: AuthState): void {
   try {
     localStorage.setItem(AKEY, JSON.stringify(A));
+    authSaveFailedOnce = false;
   } catch {
-    /* ignore */
+    authSaveFailedOnce = true;
   }
 }
 /** saveAuth인데, 쓰기 직전에 저장소를 다시 읽어 그 사이(다른 탭의 로그인 등) refresh 토큰이
  * 바뀌지 않았을 때만 씁니다(D3 재검수 1번) — 안 그러면 백그라운드 갱신(예: 메일 연결 확인차
  * 강제로 다시 받은 세션)이, 그 사이 다른 탭에서 이미 끝낸 새 로그인을 덮어씁니다. 바뀌었으면
- * 쓰지 않고 저장소의 지금 값을 그대로 돌려줘서, 부르는 쪽이 메모리를 그 값으로 맞추게 합니다. */
+ * 쓰지 않고 저장소의 지금 값을 그대로 돌려줘서, 부르는 쪽이 메모리를 그 값으로 맞추게 합니다.
+ * 저장소 읽기/쓰기가 못 미더우면(D3 재검수 2차) 비교 자체를 건너뛰고 메모리의 세션(next)을
+ * 그대로 씁니다 — 안 그러면 저장이 막힌 브라우저에서 로그인한 직후 돌아왔을 때, 못 쓴 저장소의
+ * 옛(빈) 값과 비교해서 방금 한 로그인이 풀립니다. */
 export function saveAuthIfUnchanged(expectedRefresh: string | undefined, next: AuthState): AuthState {
+  if (didLoadAuthFail() || didSaveAuthFail()) {
+    saveAuth(next); // 되면 쓰고, 안 돼도 메모리는 next를 그대로 씀
+    return next;
+  }
   const cur = loadAuth();
   if (cur.refresh !== expectedRefresh) return cur;
   saveAuth(next);

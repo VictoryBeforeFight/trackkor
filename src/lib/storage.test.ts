@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { KEY, didLoadStorageFail, loadStorage, seed } from "./storage";
+import {
+  AKEY, KEY, didLoadAuthFail, didLoadStorageFail, didSaveAuthFail, loadAuth, loadStorage,
+  saveAuth, saveAuthIfUnchanged, seed,
+} from "./storage";
 import { allSeasonsWithRuns, seasonFinaleDue } from "./season";
 
 // 이 프로젝트의 유닛 테스트는 jsdom 없이(node 환경) 돌아가서, localStorage를 쓰는 테스트만
@@ -40,6 +43,48 @@ describe("didLoadStorageFail — 못 읽은 것과 '처음부터 없음'을 구�
     localStorage.setItem(KEY, JSON.stringify(seed()));
     loadStorage();
     expect(didLoadStorageFail()).toBe(false);
+  });
+});
+
+describe("saveAuthIfUnchanged — 저장소가 못 미더우면 비교 없이 메모리 세션을 씀(D3 재재검수 2번)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("보통(읽기/쓰기 둘 다 됨)은 refresh가 같을 때만 쓰고 그 값을 돌려줌", () => {
+    saveAuth({ token: "t1", refresh: "r1", uid: "u1" });
+    const next = saveAuthIfUnchanged("r1", { token: "t2", refresh: "r2", uid: "u1" });
+    expect(next).toEqual({ token: "t2", refresh: "r2", uid: "u1" });
+    expect(loadAuth()).toEqual(next);
+  });
+  it("보통은 그 사이 refresh가 바뀌었으면 쓰지 않고 저장소의 지금 값을 돌려줌", () => {
+    saveAuth({ token: "t1", refresh: "r1", uid: "u1" });
+    const other = { token: "t-other", refresh: "r-other", uid: "u2" };
+    localStorage.setItem(AKEY, JSON.stringify(other)); // 다른 탭이 이미 로그인한 상황
+    const next = saveAuthIfUnchanged("r1", { token: "t2", refresh: "r2", uid: "u1" });
+    expect(next).toEqual(other);
+    expect(loadAuth()).toEqual(other); // 덮어쓰지 않음
+  });
+  it("읽기가 실패한 적 있으면 비교 없이 메모리 세션(next)을 그대로 씀 — 저장이 막힌 브라우저에서 로그인이 안 풀림", () => {
+    const real = (globalThis as any).localStorage.getItem;
+    (globalThis as any).localStorage.getItem = () => { throw new Error("막힘"); };
+    loadAuth(); // didLoadAuthFail을 true로 만듦
+    expect(didLoadAuthFail()).toBe(true);
+    const next = saveAuthIfUnchanged("아무 refresh나(비교 안 함)", { token: "t-new", refresh: "r-new", uid: "u-new" });
+    expect(next).toEqual({ token: "t-new", refresh: "r-new", uid: "u-new" }); // 저장소를 보지도 않고 메모리 값을 씀
+    (globalThis as any).localStorage.getItem = real;
+  });
+  it("쓰기가 실패한 적 있으면(이번 실행 중) 비교 없이 메모리 세션을 그대로 씀", () => {
+    loadAuth(); // 앞선 테스트에서 남아 있을 수 있는 didLoadAuthFail을 정상 읽기로 꺼 둠
+    expect(didLoadAuthFail()).toBe(false);
+    const real = (globalThis as any).localStorage.setItem;
+    (globalThis as any).localStorage.setItem = () => { throw new Error("막힘"); };
+    saveAuth({ token: "t1", refresh: "r1", uid: "u1" }); // didSaveAuthFail을 true로 만듦(쓰기 자체가 실패)
+    expect(didSaveAuthFail()).toBe(true);
+    (globalThis as any).localStorage.setItem = real;
+    // 쓰기는 이제 다시 되지만, "이번 실행 중 한 번이라도 실패했다"는 사실은 안 바뀝니다.
+    const other = { token: "t-other", refresh: "r-other", uid: "u2" };
+    localStorage.setItem(AKEY, JSON.stringify(other)); // 저장소엔 다른(옛) 값이 있음
+    const next = saveAuthIfUnchanged("refresh가 안 맞아도", { token: "t-new", refresh: "r-new", uid: "u-new" });
+    expect(next).toEqual({ token: "t-new", refresh: "r-new", uid: "u-new" }); // 저장소의 다른 값에 안 밀림
   });
 });
 

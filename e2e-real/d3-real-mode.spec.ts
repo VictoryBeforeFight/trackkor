@@ -5,13 +5,17 @@
  * page.route로 가로막고(installGuard) 각 시험이 필요한 경로만 따로 답합니다 — 못 막은
  * 요청은 500으로 답해 조용히 운영으로 새 나가지 않게 합니다.
  *
- * 1~6번은 기획 재검수(아래 번호와 그대로 대응):
+ * 1~6번은 기획 재검수, 7번은 재재검수 1번(아래 번호와 그대로 대응):
  *   1) 새 로그인이 옛 익명 세션에 덮임 — 같은 컨텍스트의 탭 두 개
  *   2) 돌아올 때마다 갱신 토큰을 씀 — GET으로 먼저 확인, 바뀌었을 때만 한 번 갱신
  *   3) 422를 전부 "이미 쓰는 메일"로 봄 — error_code로 구분
  *   4) 크루 정보를 못 받았을 때 확인 없이 전송 — 크루 "확실히 없음"일 때만 건너뜀
  *   5) 옛 크루 나가기에 쓰는 세션이 낡음 — consumeHash 때의 신선한 세션 + crew_get으로 크루 id
  *   6) 나가기 정보가 안 지워짐 — 자기 자신이 메일 연결을 마치면 지움
+ *   7) 재재검수 1번: 액세스 토큰이 만료된 채 돌아와도(GET이 401) 메일 연결을 못 알아채던 문제
+ *      — GET 전에 ensureToken으로 먼저 만료를 확인
+ * 재재검수 2번(저장이 막힌 브라우저에서 백그라운드 갱신 때 로그인이 풀리던 문제)은 여기
+ * 아래쪽의 설명 참고 — 이 파일 대신 storage.test.ts에서 직접 단위 테스트합니다.
  */
 import { expect, test, type Page } from "@playwright/test";
 
@@ -60,6 +64,10 @@ function mockCrewGetCrew(page: Page, crewId: string, members: unknown[] = []) {
 }
 function mockOtpOk(page: Page) {
   return page.route(`${SB_HOST}/auth/v1/otp`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+}
+async function openCrewTab(page: Page) {
+  await page.locator(".crewtoggle button", { hasText: "크루" }).click();
+  await page.waitForSelector(".crewscreen");
 }
 
 test("1) [필수] 새 로그인이 다른 탭에서 열려도, 이 탭이 들고 있던 옛 익명 세션으로 덮어쓰지 않음", async ({ browser }) => {
@@ -275,3 +283,59 @@ test("6) 자기 자신이 메일을 연결해 끝내면, 남아 있던 나가기
   const pending = await page.evaluate(() => localStorage.getItem("track_pending_anon_leave_v1"));
   expect(pending).toBeNull(); // 남아 있던 표시는 지워짐
 });
+
+test("7) [필수] 오래 떠나 있다 돌아와도(토큰 만료) 메일 연결을 알아챔 — GET 전에 ensureToken으로 먼저 확인(재재검수 1번)", async ({ page }) => {
+  // 재검수 때는 GET /auth/v1/user를 바로 불렀는데, 액세스 토큰이 실제로 만료된 채(1시간 넘게
+  // 앱을 떠나 있던 경우) 부르면 401만 받고 더 해 볼 게 없어 "아직 안 눌렀음"으로 잘못
+  // 봤습니다. 이제는 GET 전에 ensureToken을 먼저 불러, 만료됐을 때는 그 김에 한 번
+  // 갱신합니다 — 그 갱신 결과가 이미 익명이 아니면(떠나 있는 동안 링크를 눌렀다는 뜻) GET
+  // 없이 바로 연결 완료로 봅니다.
+  // 시계를 진짜로 2시간 돌립니다(page.clock) — 페이지를 열 때는 토큰이 아직 안 만료된
+  // 채로 둬서(크루 화면이 뜨며 처음 한 번 불리는 crewGet이 미리 갱신해 버리면, 뒤에서 보는
+  // visibilitychange의 ensureToken-우선 경로를 못 가려냄), 돌아왔을 때만 "그 사이 1시간
+  // 넘게 지났다"를 흉내 냅니다.
+  await installGuard(page);
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await seed(page, {
+    token: fakeJwt({ sub: "anon-7", is_anonymous: true }),
+    refresh: "r-anon-7",
+    exp: now + 3600000, // 처음엔 안 만료 — 크루 화면이 뜰 때 미리 갱신되지 않게
+    uid: "anon-7",
+  });
+  await page.addInitScript((sentAt) => {
+    localStorage.setItem("track_email_link_sent_v1", JSON.stringify({ uid: "anon-7", sentAt }));
+  }, now - 2 * 3600 * 1000);
+  await mockCrewGetNone(page);
+  let getCalls = 0;
+  await page.route(`${SB_HOST}/auth/v1/user`, (route) => {
+    getCalls++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ is_anonymous: true }) });
+  });
+  let refreshCalls = 0;
+  const confirmedToken = fakeJwt({ sub: "anon-7", is_anonymous: false });
+  await page.route(`${SB_HOST}/auth/v1/token*`, (route) => {
+    refreshCalls++;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ access_token: confirmedToken, refresh_token: "r-anon-7-new", expires_in: 3600 }),
+    });
+  });
+  await page.goto("/?#best");
+  await page.waitForSelector(".tabs");
+  expect(refreshCalls).toBe(0); // 아직 안 만료라 크루 조회가 미리 갱신하지 않음
+  await page.clock.fastForward("02:00:00"); // 앱을 2시간 떠나 있다 돌아온 상황
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator(".toast")).toContainText("메일을 연결했어요");
+  expect(refreshCalls).toBe(1);
+  expect(getCalls).toBe(0); // ensureToken의 갱신 결과로 바로 판단 — GET을 따로 더 부르지 않음
+});
+
+// 8번(재재검수 2번, 저장이 막힌 브라우저에서 백그라운드 갱신 때 로그인이 풀리던 문제)은
+// 여기(e2e-real)에 넣지 않았습니다 — crewGet을 거쳐 재현하려 하면, reloadCrew의 요청
+// 세대 번호(crewReqRef)가 "세션 없음" 조기 종료 경로에서는 올라가지 않는 기존 설계 때문에,
+// 고쳤든 안 고쳤든 화면에는 크루가 똑같이 보여서 이 화면으로는 버그 유무를 가려낼 수
+// 없었습니다(먼저 쏜 crewGet 요청이 늦게 돌아와 뒤의 "크루 없음"을 덮어씀). 대신
+// saveAuthIfUnchanged 자체를 storage.test.ts에서 직접 단위 테스트했습니다 — 고치기 전
+// 코드로 돌려 보면 실패하고, 고친 코드로는 통과하는 것을 확인했습니다.

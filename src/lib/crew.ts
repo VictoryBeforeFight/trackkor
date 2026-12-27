@@ -388,20 +388,34 @@ export function emailLinkSentRecently(sent: EmailLinkSent | null, uid: string, n
 
 export type CheckEmailLinkResult = { ok: true; A: AuthState; confirmed: boolean } | { ok: false };
 /** 앱으로 돌아왔을 때(visibilitychange) "메일의 링크를 눌렀는지" 확인하는 실제 구현(D3
- * 재검수 2번) — 갱신 토큰을 바로 쓰지 않고, 먼저 GET /auth/v1/user로 서버가 보는 지금의
- * is_anonymous를 묻습니다. 아직 익명이면(아직 안 눌렀음) 갱신 없이 조용히 끝냅니다 — 여기서
- * 갱신까지 하면 "앱으로 돌아올 때마다" 매번 갱신 토큰을 소모하게 됩니다. 이미 아니게
- * 됐으면(눌렀음) 그때만 한 번 갱신해서, 화면이 쓸 새 access token(갱신된 is_anonymous
- * 클레임)을 받아 둡니다. */
+ * 재검수 2번, 재재검수 1번) — 갱신 토큰을 바로 쓰지 않고, 먼저 GET /auth/v1/user로 서버가
+ * 보는 지금의 is_anonymous를 묻습니다. 아직 익명이면(아직 안 눌렀음) 갱신 없이 조용히
+ * 끝냅니다 — 여기서 갱신까지 하면 "앱으로 돌아올 때마다" 매번 갱신 토큰을 소모하게 됩니다.
+ * 이미 아니게 됐으면(눌렀음) 그때만 한 번 갱신해서, 화면이 쓸 새 access token(갱신된
+ * is_anonymous 클레임)을 받아 둡니다.
+ * GET 전에 ensureToken을 먼저 불러, 액세스 토큰이 실제로 만료됐을 때는(예: 1시간 넘게 앱을
+ * 안 떠난 경우) 그 김에 한 번 갱신해 둡니다 — 안 그러면 만료된 토큰으로 GET을 불러 401만
+ * 받고, 더 해 볼 수 있는 게 없어서 "아직 안 눌렀음"으로 잘못 봅니다. 그 갱신 결과가 이미
+ * 익명이 아니면(갱신된 refresh 토큰 자체가 새 계정 걸로 바뀌어 있던 경우) GET 없이 바로
+ * 연결 완료로 봅니다. ensureToken이 "아직 안 가까움"으로 보고 넘어갔는데도(시계 오차 등)
+ * GET이 401을 주면, 그때 한 번만 강제로 더 갱신해서 그 새 토큰으로 판단합니다(GET을 한 번
+ * 더 부르지 않음 — 그러면 또 401을 받을 수 있는 똑같은 토큰으로 묻는 셈이라 의미가 없음). */
 export async function checkEmailLinkConfirmed(A: AuthState): Promise<CheckEmailLinkResult> {
-  const r = await getUserIsAnonymous(A);
-  if (!r.ok) return { ok: false };
+  const ensured: EnsureTokenResult = await ensureToken(A);
+  if (!ensured.ok) return { ok: false };
+  if (!isAnonymousSession(ensured.A)) return { ok: true, A: ensured.A, confirmed: true };
+  const r = await getUserIsAnonymous(ensured.A);
+  if (!r.ok) {
+    const ref: EnsureTokenResult = await forceRefreshToken(ensured.A);
+    if (!ref.ok) return { ok: false };
+    return { ok: true, A: ref.A, confirmed: !isAnonymousSession(ref.A) };
+  }
   if (!r.isAnonymous) {
-    const ref: EnsureTokenResult = await forceRefreshToken(A);
+    const ref: EnsureTokenResult = await forceRefreshToken(ensured.A);
     if (!ref.ok) return { ok: false };
     return { ok: true, A: ref.A, confirmed: true };
   }
-  return { ok: true, A, confirmed: false };
+  return { ok: true, A: ensured.A, confirmed: false };
 }
 
 /** 재로그인(기존 계정으로) 뒤, 옛 익명 세션으로 crew_leave를 부를지 — uid가 실제로 바뀌었고

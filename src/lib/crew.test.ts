@@ -519,31 +519,69 @@ describe("emailLinkSentRecently(D3 재검수 2번)", () => {
   });
 });
 
-describe("checkEmailLinkConfirmed(D3 재검수 2번) — GET으로 먼저 확인, 바뀌었을 때만 갱신", () => {
-  const A = { token: "tok", refresh: "r", exp: Date.now() + 999999, uid: "u1" };
+describe("checkEmailLinkConfirmed(D3 재검수 2번, 재재검수 1번) — GET으로 먼저 확인, 바뀌었을 때만 갱신", () => {
+  // 매 테스트 refresh 토큰을 다르게 둡니다 — ensureToken/forceRefreshToken의 모듈 전역
+  // consumedRefresh 캐시가 테스트 파일 전체에서 공유되므로, 강제 갱신을 부르는 테스트가
+  // 같은 refresh 문자열을 재사용하면 다음 테스트가 이전 결과를 캐시로 받아버립니다.
   afterEach(() => vi.unstubAllGlobals());
   it("아직 익명이면 갱신 없이 confirmed:false", async () => {
+    const A = { token: fakeJwt({ sub: "u1", is_anonymous: true }), refresh: "r-a", exp: Date.now() + 999999, uid: "u1" };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ is_anonymous: true }) }));
     const r = await checkEmailLinkConfirmed(A);
     expect(r).toEqual({ ok: true, A, confirmed: false });
-    expect(fetch).toHaveBeenCalledTimes(1); // GET만 — 갱신(토큰 소모) 없음
+    expect(fetch).toHaveBeenCalledTimes(1); // ensureToken은 만료 전이라 네트워크를 안 타고, GET만 — 갱신(토큰 소모) 없음
   });
   it("is_anonymous가 false면 한 번 갱신해서 confirmed:true", async () => {
+    const A = { token: fakeJwt({ sub: "u1", is_anonymous: true }), refresh: "r-b", exp: Date.now() + 999999, uid: "u1" };
     const newToken = fakeJwt({ sub: "u1", is_anonymous: false });
     vi.stubGlobal(
       "fetch",
       vi.fn()
         .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ is_anonymous: false }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ access_token: newToken, refresh_token: "r2", expires_in: 3600 }) }),
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ access_token: newToken, refresh_token: "r-b-2", expires_in: 3600 }) }),
     );
     const r = await checkEmailLinkConfirmed(A);
     expect(r.ok && r.confirmed).toBe(true);
     if (r.ok) expect(r.A.token).toBe(newToken);
     expect(fetch).toHaveBeenCalledTimes(2); // GET + 갱신 한 번
   });
-  it("GET이 실패하면(오프라인 등) ok:false — 갱신 안 함", async () => {
+  it("GET이 실패하면(오프라인 등) 한 번 더 강제 갱신해 보고, 그마저 실패하면 ok:false(재재검수 1번)", async () => {
+    const A = { token: fakeJwt({ sub: "u1", is_anonymous: true }), refresh: "r-c", exp: Date.now() + 999999, uid: "u1" };
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(await checkEmailLinkConfirmed(A)).toEqual({ ok: false });
+    expect(fetch).toHaveBeenCalledTimes(2); // GET 1번 + 그 실패를 보고 한 번 더 시도한 강제 갱신 1번
+  });
+  it("액세스 토큰이 만료됐으면 GET 전에 먼저 갱신하고, 그 결과가 이미 익명이 아니면 GET 없이 confirmed:true(재재검수 1번)", async () => {
+    const A = { token: "tok", refresh: "r-d", exp: Date.now() - 1000, uid: "u1" };
+    const newToken = fakeJwt({ sub: "u1", is_anonymous: false });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce({
+        ok: true, status: 200,
+        json: () => Promise.resolve({ access_token: newToken, refresh_token: "r-d-2", expires_in: 3600 }),
+      }),
+    );
+    const r = await checkEmailLinkConfirmed(A);
+    expect(r).toEqual({ ok: true, A: expect.objectContaining({ token: newToken }), confirmed: true });
+    expect(fetch).toHaveBeenCalledTimes(1); // ensureToken의 갱신 1번뿐 — GET은 안 부름
+  });
+  it("액세스 토큰이 만료됐고 갱신 결과도 아직 익명이면, 그 새 토큰으로 GET까지 이어감(재재검수 1번)", async () => {
+    const A = { token: "tok", refresh: "r-e", exp: Date.now() - 1000, uid: "u1" };
+    const refreshedToken = fakeJwt({ sub: "u1", is_anonymous: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockResolvedValueOnce({
+          ok: true, status: 200,
+          json: () => Promise.resolve({ access_token: refreshedToken, refresh_token: "r-e-2", expires_in: 3600 }),
+        })
+        .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ is_anonymous: true }) }),
+    );
+    const r = await checkEmailLinkConfirmed(A);
+    expect(r).toEqual({ ok: true, A: expect.objectContaining({ token: refreshedToken }), confirmed: false });
+    expect(fetch).toHaveBeenCalledTimes(2); // ensureToken의 갱신 1번 + 그 새 토큰으로 GET 1번
+    const [, getOpts] = (fetch as any).mock.calls[1];
+    expect(getOpts.headers.Authorization).toBe(`Bearer ${refreshedToken}`); // 갱신된(새) 토큰으로 물음
   });
 });
 

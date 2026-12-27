@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   AKEY, AppStorage, AuthState, Race, clearEmailLinkSent, clearPendingAnonLeave, clearPendingRelogin,
-  didLoadStorageFail, loadAuth, loadEmailLinkSent, loadPendingAnonLeave, loadPendingRelogin, loadStorage,
-  saveAuth, saveAuthIfUnchanged, saveEmailLinkSent, savePendingAnonLeave, saveStorage, seed as seedStorage,
+  didLoadAuthFail, didLoadStorageFail, didSaveAuthFail, loadAuth, loadEmailLinkSent, loadPendingAnonLeave,
+  loadPendingRelogin, loadStorage, saveAuth, saveAuthIfUnchanged, saveEmailLinkSent, savePendingAnonLeave,
+  saveStorage, seed as seedStorage,
 } from "../lib/storage";
 import { Run, computeTier, gradeRank } from "../lib/tier";
 import { allSeasonsWithRuns, seasonFinaleDue, type Season } from "../lib/season";
@@ -502,15 +503,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // 더 하지 않습니다. 메일을 보낸 적이 있고(24시간 안) 아직 익명일 때만, GET으로 먼저
   // 물어서(갱신 토큰을 안 씀) 실제로 바뀌었을 때만 한 번 갱신합니다 — 안 그러면 돌아올
   // 때마다 갱신 토큰을 써서(재검수 2번) 두 탭이 동시에 쓰면 세션이 끊길 수 있습니다.
+  // 저장소 읽기/쓰기가 못 미더운 브라우저이거나(재재검수 2번) 지금 세션이 가짜(데모)면,
+  // 저장소와 비교하지 않고 메모리의 세션을 그대로 씁니다 — 저장소 값을 믿고 메모리를
+  // 덮어쓰면, 저장이 막힌 브라우저에서 방금 한 로그인이 "저장소의 옛(또는 빈) 값"에 밀려
+  // 풀립니다. 가짜 세션은 애초에 저장되지 않으니 저장소 값으로 바꾸면 안 됩니다.
   const checkEmailLinkConfirmed = useCallback(() => {
     if (!isCrewFeatureOn()) return;
-    const stored = loadAuth();
     const mem = aRef.current;
-    if (stored.token !== mem.token || stored.refresh !== mem.refresh || stored.uid !== mem.uid) {
-      setA(stored);
-      return;
+    const untrustedStorage = didLoadAuthFail() || didSaveAuthFail() || isDemoAuthState(mem);
+    let cur = mem;
+    if (!untrustedStorage) {
+      const stored = loadAuth();
+      if (stored.token !== mem.token || stored.refresh !== mem.refresh || stored.uid !== mem.uid) {
+        setA(stored);
+        return;
+      }
+      cur = stored;
     }
-    const cur = stored;
     if (!isAnonymousSession(cur) || !cur.uid) return;
     if (!emailLinkSentRecently(loadEmailLinkSent(), cur.uid, Date.now())) return;
     crewCheckEmailLinkConfirmed(cur).then((r) => {

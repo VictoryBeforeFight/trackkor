@@ -204,6 +204,8 @@ test("7-1) 새 기기 + crewReport=1 — 기록이 없어도 내 티어를 지�
   // 티어 보고 로직이 실제로 돌아가게(crewReport=1) 켜 놓고도, 로컬 기록이 아예 없는 새
   // 기기에서 보고가 0번이어야 합니다 — shouldAttemptTierReport가 꺼져 있을 때(다른
   // 테스트들의 기본값)는 이 경로 자체가 안 돌아 이 문제를 못 잡았습니다.
+  // 보고는 디바운스(600ms) 뒤에 나가므로 300ms만 기다리면 아직 안 나간 것과 "원래 안
+  // 나감"을 구분 못 합니다(재재검수 3번) — 크루 화면이 뜬 뒤 2초를 기다려 세어 봅니다.
   await page.addInitScript(() => {
     localStorage.setItem("track_crew_on", "1");
     localStorage.setItem(
@@ -212,9 +214,35 @@ test("7-1) 새 기기 + crewReport=1 — 기록이 없어도 내 티어를 지�
     );
   });
   await page.goto("/?crewDemo=normal&crewReport=1#best");
-  await page.waitForTimeout(300);
-  const calls = await page.evaluate(() => (window as any).__CREW_FAKE_SET_TIER_CALLS__ || 0);
-  expect(calls).toBe(0);
   await openCrewTab(page);
   await expect(page.locator(".crewhead h2")).toHaveText("불금러닝");
+  await page.waitForTimeout(2000);
+  const calls = await page.evaluate(() => (window as any).__CREW_FAKE_SET_TIER_CALLS__ || 0);
+  expect(calls).toBe(0);
+});
+
+test("7-2) 기록이 있는 기기 + crewReport=1 — 같은 조건에서 보고가 1번은 나감(7-1이 살아있는 시험인지 확인)", async ({ page }) => {
+  // 7-1과 똑같은 대기/측정 방식으로, "기록이 있으면 1번은 나간다"는 걸 확인해 둬야 7-1의
+  // 0이 "로직이 안 도는 것"이 아니라 "기록이 없어서 0인 것"이라고 믿을 수 있습니다.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "track_mvp_v1",
+      JSON.stringify({
+        seeded: false, name: "러너", goal: 25, goalSet: true, submitted: {},
+        runs: [{ id: "r1", date: "2026-12-20", course: "c", km: 5, sec: 2400, hr: "", note: "" }],
+        races: [], tierGender: "m", tierBirthYear: 1990, tierResultSeen: true, seasonSeen: "2026-4",
+      }),
+    );
+    localStorage.setItem("track_crew_on", "1");
+    localStorage.setItem(
+      "track_auth_v1",
+      JSON.stringify({ token: "fake.jwt.token", refresh: "r-newdevice3", exp: Date.now() + 3600000, uid: "mail-uid-4" }),
+    );
+  });
+  await page.goto("/?crewDemo=normal&crewReport=1#best");
+  await openCrewTab(page);
+  await expect(page.locator(".crewhead h2")).toHaveText("불금러닝");
+  await page.waitForTimeout(2000);
+  const calls = await page.evaluate(() => (window as any).__CREW_FAKE_SET_TIER_CALLS__ || 0);
+  expect(calls).toBe(1);
 });
