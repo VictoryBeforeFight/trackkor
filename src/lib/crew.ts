@@ -399,13 +399,18 @@ export type CheckEmailLinkResult = { ok: true; A: AuthState; confirmed: boolean 
  * 익명이 아니면(갱신된 refresh 토큰 자체가 새 계정 걸로 바뀌어 있던 경우) GET 없이 바로
  * 연결 완료로 봅니다. ensureToken이 "아직 안 가까움"으로 보고 넘어갔는데도(시계 오차 등)
  * GET이 401을 주면, 그때 한 번만 강제로 더 갱신해서 그 새 토큰으로 판단합니다(GET을 한 번
- * 더 부르지 않음 — 그러면 또 401을 받을 수 있는 똑같은 토큰으로 묻는 셈이라 의미가 없음). */
+ * 더 부르지 않음 — 그러면 또 401을 받을 수 있는 똑같은 토큰으로 묻는 셈이라 의미가 없음).
+ * GET 실패가 401이 아니면(5xx, 네트워크 끊김 등) 갱신하지 않고 그냥 "아직 모름"으로 조용히
+ * 끝냅니다(D3 재재검수) — 안 그러면 서버가 잠깐 아플 때마다, 또는 인터넷이 없을 때마다
+ * 앱으로 돌아올 때 갱신 토큰을 쓰게 돼, 토큰이 한 번만 쓰이는 Supabase 세션이 끊길 수
+ * 있습니다. */
 export async function checkEmailLinkConfirmed(A: AuthState): Promise<CheckEmailLinkResult> {
   const ensured: EnsureTokenResult = await ensureToken(A);
   if (!ensured.ok) return { ok: false };
   if (!isAnonymousSession(ensured.A)) return { ok: true, A: ensured.A, confirmed: true };
   const r = await getUserIsAnonymous(ensured.A);
   if (!r.ok) {
+    if (r.status !== 401) return { ok: true, A: ensured.A, confirmed: false };
     const ref: EnsureTokenResult = await forceRefreshToken(ensured.A);
     if (!ref.ok) return { ok: false };
     return { ok: true, A: ref.A, confirmed: !isAnonymousSession(ref.A) };

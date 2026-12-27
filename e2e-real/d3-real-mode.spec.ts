@@ -5,7 +5,7 @@
  * page.route로 가로막고(installGuard) 각 시험이 필요한 경로만 따로 답합니다 — 못 막은
  * 요청은 500으로 답해 조용히 운영으로 새 나가지 않게 합니다.
  *
- * 1~6번은 기획 재검수, 7번은 재재검수 1번(아래 번호와 그대로 대응):
+ * 1~6번은 기획 재검수, 7~8번은 재재검수(아래 번호와 그대로 대응):
  *   1) 새 로그인이 옛 익명 세션에 덮임 — 같은 컨텍스트의 탭 두 개
  *   2) 돌아올 때마다 갱신 토큰을 씀 — GET으로 먼저 확인, 바뀌었을 때만 한 번 갱신
  *   3) 422를 전부 "이미 쓰는 메일"로 봄 — error_code로 구분
@@ -14,8 +14,12 @@
  *   6) 나가기 정보가 안 지워짐 — 자기 자신이 메일 연결을 마치면 지움
  *   7) 재재검수 1번: 액세스 토큰이 만료된 채 돌아와도(GET이 401) 메일 연결을 못 알아채던 문제
  *      — GET 전에 ensureToken으로 먼저 만료를 확인
- * 재재검수 2번(저장이 막힌 브라우저에서 백그라운드 갱신 때 로그인이 풀리던 문제)은 여기
- * 아래쪽의 설명 참고 — 이 파일 대신 storage.test.ts에서 직접 단위 테스트합니다.
+ *   8) 재재검수 2번: 로그아웃 직후, 로그아웃 전에 이미 보낸(늦게 돌아온) 크루 조회가 이전
+ *      사람의 크루로 화면을 덮어쓰던 문제 — reloadCrew의 "세션 없음" 조기 종료에서도
+ *      요청 세대 번호를 올림
+ * 재재검수 2번 중 "저장이 막힌 브라우저에서 로그인이 풀림" 쪽은 storage.test.ts에서
+ * 단위 테스트로 직접 검증합니다(이유는 이 파일 2번째 재재검수 관련 테스트가 있던 자리의
+ * git 이력 참고).
  */
 import { expect, test, type Page } from "@playwright/test";
 
@@ -332,10 +336,42 @@ test("7) [필수] 오래 떠나 있다 돌아와도(토큰 만료) 메일 연결
   expect(getCalls).toBe(0); // ensureToken의 갱신 결과로 바로 판단 — GET을 따로 더 부르지 않음
 });
 
-// 8번(재재검수 2번, 저장이 막힌 브라우저에서 백그라운드 갱신 때 로그인이 풀리던 문제)은
-// 여기(e2e-real)에 넣지 않았습니다 — crewGet을 거쳐 재현하려 하면, reloadCrew의 요청
-// 세대 번호(crewReqRef)가 "세션 없음" 조기 종료 경로에서는 올라가지 않는 기존 설계 때문에,
-// 고쳤든 안 고쳤든 화면에는 크루가 똑같이 보여서 이 화면으로는 버그 유무를 가려낼 수
-// 없었습니다(먼저 쏜 crewGet 요청이 늦게 돌아와 뒤의 "크루 없음"을 덮어씀). 대신
-// saveAuthIfUnchanged 자체를 storage.test.ts에서 직접 단위 테스트했습니다 — 고치기 전
-// 코드로 돌려 보면 실패하고, 고친 코드로는 통과하는 것을 확인했습니다.
+test("8) 로그아웃 직후, 늦게 돌아온(이미 보낸) 크루 조회가 이전 사람의 크루를 다시 보여주지 않음(재재검수 2번)", async ({ page }) => {
+  // reloadCrew가 "세션 없음"으로 조기 종료할 때 요청 세대 번호(crewReqRef)를 안 올리면,
+  // 로그아웃 직전에 이미 보낸 crew_get이 로그아웃 뒤에 늦게 돌아와서 그 결과("에이크루")로
+  // "크루 없음" 상태를 덮어써 버립니다. crew_get 응답을 일부러 늦춰서 그 경합을 재현합니다.
+  await installGuard(page);
+  await seed(page, {
+    token: fakeJwt({ sub: "u-a", is_anonymous: false }),
+    refresh: "r-a-1",
+    exp: farExp(),
+    uid: "u-a",
+    nick: "에이",
+  });
+  let crewGetCalls = 0;
+  await page.route(`${SB_HOST}/rest/v1/rpc/crew_get`, async (route) => {
+    crewGetCalls++;
+    await new Promise((r) => setTimeout(r, 3000)); // 로그아웃이 끝난 뒤에야 돌아오게 일부러 늦춤
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "crew-a", name: "에이크루", invite_token: "inv-a", next_leader_member_id: null, members: [] }),
+    });
+  });
+  await page.goto("/?#best");
+  await page.waitForSelector(".tabs"); // 크루 탭을 보지 않아도 마운트 때 자동으로 조회가 뜸(D1) — 아직 안 끝난 채로 둠
+  // 해시만 바꿔 같은 페이지(React 상태가 그대로) 안에서 "내 정보"로 이동 — 새로고침하면
+  // 안에 떠 있던(아직 안 끝난) 크루 조회 자체가 끊겨서 이 경합을 재현할 수 없습니다.
+  await page.evaluate(() => { location.hash = "#me"; });
+  await page.locator(".r", { hasText: "로그인과 기록 보관" }).click();
+  await page.waitForSelector(".sheetwrap");
+  await page.locator("button", { hasText: "로그아웃" }).click(); // 로그아웃 — A가 비면서 reloadCrew(undefined) 재호출(아직 처음 조회는 안 끝남)
+  await page.locator(".sheet-x").click();
+  await page.waitForSelector(".sheetwrap", { state: "detached" });
+  await page.waitForTimeout(3500); // 늦은(처음) crew_get 응답이 돌아올 시간을 줌
+  expect(crewGetCalls).toBe(1); // 로그아웃 뒤에는 세션이 없어 새로 조회를 보내지 않음
+  await page.evaluate(() => { location.hash = "#best"; });
+  await page.locator(".crewtoggle button", { hasText: "크루" }).click();
+  await page.waitForSelector(".crewempty"); // 로그아웃 상태라 크루 없음 화면이 그대로 맞음
+  await expect(page.locator(".crewempty")).not.toContainText("에이크루"); // 늦게 온 응답이 덮어쓰지 않음
+});

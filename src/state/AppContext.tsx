@@ -210,6 +210,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // 괜히 "잠시 후 다시 시도해 주세요"가 뜹니다. 가짜(검수용) 서버는 그대로 둡니다 —
     // crewDemo 시나리오는 세션 없이 열어보는 방식이라, 여기서 막으면 그 검수가 깨집니다.
     if (crewBackendMode() === "real" && !aRef.current.token) {
+      ++crewReqRef.current; // 세대를 올려서, 먼저 보낸(아직 안 끝난) 조회가 늦게 와도 이 "크루
+      // 없음"을 덮어쓰지 못하게 함(D3 재재검수 2번 — 로그아웃 직후 늦게 온 조회가 이전
+      // 사람의 크루를 다시 보여주던 문제).
       setCrewLoad({ k: "ok", crew: null, offline: false });
       return;
     }

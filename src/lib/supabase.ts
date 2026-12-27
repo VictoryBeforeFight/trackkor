@@ -76,13 +76,22 @@ export function jwtSub(t: string): string | null {
  * is_anonymous를 그대로 받습니다(D3 재검수 2번). 로컬 JWT 클레임은 한 번 발급된 뒤로는
  * 안 바뀌므로, "메일의 링크를 다른 탭/브라우저에서 눌렀는지"를 확인하려면 매번 갱신 토큰을
  * 쓰는 대신 이 엔드포인트로 서버의 지금 상태를 물어야 합니다. 토큰이 만료돼 401이 와도
- * 그냥 "모름"으로 보고 끝냅니다 — 여기서 로그아웃시키거나 갱신하지 않습니다. */
-export function getUserIsAnonymous(A: AuthState): Promise<{ ok: true; isAnonymous: boolean } | { ok: false }> {
-  if (!A.token) return Promise.resolve({ ok: false });
+ * 그냥 "모름"으로 보고 끝냅니다 — 여기서 로그아웃시키거나 갱신하지 않습니다.
+ * 실패하면 status도 돌려줍니다(D3 재재검수 — 호출하는 쪽이 "토큰이 진짜 만료"(401)와
+ * "서버가 아프거나 인터넷이 끊김"(5xx/network)을 구분해서, 후자로는 갱신 토큰을 쓰지
+ * 않게 하기 위함입니다). */
+export function getUserIsAnonymous(
+  A: AuthState,
+): Promise<{ ok: true; isAnonymous: boolean } | { ok: false; status: number | "network" }> {
+  if (!A.token) return Promise.resolve({ ok: false, status: "network" });
   return fetch(sbUrl("/auth/v1/user"), { headers: sbHead(A, true) })
-    .then((res) => (res.ok ? res.json().catch(() => null) : null))
-    .then((j): { ok: true; isAnonymous: boolean } | { ok: false } => (j ? { ok: true, isAnonymous: !!j.is_anonymous } : { ok: false }))
-    .catch((): { ok: false } => ({ ok: false }));
+    .then((res) => {
+      if (!res.ok) return { ok: false as const, status: res.status };
+      return res.json().catch(() => null).then((j) =>
+        j ? { ok: true as const, isAnonymous: !!j.is_anonymous } : { ok: false as const, status: res.status },
+      );
+    })
+    .catch((): { ok: false; status: "network" } => ({ ok: false, status: "network" }));
 }
 export function setSession(A: AuthState, j: any): AuthState {
   const next: AuthState = { ...A };
