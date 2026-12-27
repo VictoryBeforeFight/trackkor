@@ -1,4 +1,4 @@
--- 크루 기능 — 스키마 + RLS + 서버 함수 (v2: 동료 검수 9건 반영)
+-- 크루 기능 — 스키마 + RLS + 서버 함수 (v3: 동료 2차 검수 반영)
 --
 -- 적용 범위: 이 파일은 아직 운영 Supabase(rjotjnmdlhsiqrvkzgkr)에 적용되지 않았습니다.
 -- supabase/tests/README.md의 절차로 로컬 Postgres에서만 검증하세요.
@@ -13,9 +13,11 @@
 -- 4) 크루 화면이 필요로 하는 걸 한 번에 주는 crew_get() 하나로 읽기를 통합했습니다.
 --    crews/crew_members는 SELECT 권한도, 읽기 정책도 없습니다 — RLS는 켜져 있지만
 --    정책이 하나도 없어서 테이블 소유자 외엔 아무도 직접 못 읽습니다.
--- 5) tier_resting(bool) 대신 tier_until(date, "티어가 끝나는 날")을 저장합니다. 쉬는
---    중인지는 매번 "오늘(한국 시간) <= tier_until"로 계산합니다 — 앱을 안 열어도 서버가
---    알아서 판단합니다.
+-- 5) tier_resting(bool) 대신 tier_until(date, "이 날짜까지는 티어가 유효함" = src/lib/
+--    tier.ts의 computeTier가 쓰는 lastDate + 55)을 저장합니다. 쉬는 중인지는 매번
+--    "tier_until < 오늘(한국 시간)"로 계산합니다(tier_until이 과거면 쉬는 중) — 앱을
+--    안 열어도 서버가 알아서 판단합니다. 이 판정은 crew_tier_is_resting() 함수 하나로
+--    모아서 crew_set_tier/crew_get이 같은 기준을 씁니다.
 -- 6) 이번 달 승급을 보여주기 위한 tier_month/tier_baseline을 추가했습니다.
 -- 7) crew_create(이름, 닉네임)으로 바뀌어서 프로필이 없는 사람도 크루를 만들 수 있습니다.
 -- 8) 모든 함수의 EXECUTE 권한을 명시적으로 revoke한 뒤 필요한 역할에만 grant합니다 —
@@ -24,27 +26,56 @@
 -- 9) 리더 순서를 now() 대신 clock_timestamp()로 기록하고, 정렬을 crew_members_ordered()
 --    함수 하나로 모았습니다 — now()는 트랜잭션 시작 시각이라 잠금 대기가 길었던 사람의
 --    기록 시각이 실제보다 앞서는 것처럼 보일 수 있었습니다.
+--
+-- v2(f35038b) 대비 바뀐 것 — 동료의 두 번째 검수(이번엔 로컬 실행 없이 코드만 읽고 확인) 대응:
+-- A) "쉬는 중" 판정이 거꾸로였습니다. tier_until은 "이 날짜까지 티어가 유효함"인데, 기존
+--    코드는 tier_until >= 오늘일 때 쉬는 중으로 계산해서 실제론 반대였습니다(활동 중인
+--    사람이 전부 쉬는 중으로 나오고 승급도 사라지는 버그). tier_until < 오늘일 때 쉬는
+--    중인 게 맞고, crew_tier_is_resting() 함수 하나로 모아 crew_set_tier/crew_get이
+--    같은 기준을 쓰게 했습니다.
+-- B) crew_set_tier(crew_id, null, ...)으로 티어를 지울 수 있게 했습니다(기록을 전부
+--    지우면 앱의 티어도 없어지므로). tier_name이 있는데 tier_until이 없으면
+--    tier_until_required로 거부합니다(날짜 없이는 영원히 "안 쉬는" 상태가 되어버림).
+-- C) crew_create의 동시 생성 처리에서 "column reference id is ambiguous" 에러가 나던
+--    버그를 고쳤습니다 — returns table(id,...)의 출력 변수 id와 삭제 대상 컬럼 id가
+--    겹쳐서 생긴 문제였고, 뒤이은 raise가 어차피 전체를 롤백하므로 그 delete 자체를
+--    없앴습니다.
+-- D) kst_today/kst_month/crew_tier_rank/text_has_control_or_invisible/
+--    crew_members_ordered에도 search_path=''를 붙였습니다(8번 항목에서 빠뜨렸던 것).
+-- E) crew_ensure_profile이 본인의 동시 호출로 생기는 profiles 기본키 충돌까지
+--    nickname_taken으로 잘못 보고하던 걸 고쳤습니다 — 본인 프로필이 이미 있으면 그냥
+--    통과시킵니다.
 
 -- ============================================================
 -- 0. 작은 헬퍼들
 -- ============================================================
 
 create or replace function public.kst_today() returns date
-language sql stable
+language sql stable set search_path = ''
 as $$ select (now() at time zone 'Asia/Seoul')::date $$;
 
 create or replace function public.kst_month() returns text
-language sql stable
+language sql stable set search_path = ''
 as $$ select to_char(now() at time zone 'Asia/Seoul', 'YYYY-MM') $$;
 
 revoke all on function public.kst_today() from public, anon, authenticated;
 revoke all on function public.kst_month() from public, anon, authenticated;
 
+-- 쉬는 중인지 판정을 한 곳에 모읍니다 — tier_until은 "이 날짜까지는 티어가 유효함"이라,
+-- 그 날짜가 지났으면(오늘보다 이전이면) 쉬는 중입니다. crew_set_tier(이전 상태 확인)와
+-- crew_get(응답에 보여줄 값) 둘 다 이 함수만 씁니다.
+create or replace function public.crew_tier_is_resting(p_tier_until date) returns boolean
+language sql stable set search_path = ''
+as $$
+  select p_tier_until is not null and p_tier_until < public.kst_today();
+$$;
+revoke all on function public.crew_tier_is_resting(date) from public, anon, authenticated;
+
 -- src/lib/tier.ts의 GRADES와 반드시 같은 순서로 유지해야 합니다. tier_name/tier_baseline
 -- CHECK 제약과 "승급인지" 비교(순위 더 높은지)에 둘 다 씁니다 — 19개 이름을 여러 곳에
 -- 중복해서 적지 않으려고 함수 하나로 모았습니다.
 create or replace function public.crew_tier_rank(p text) returns int
-language sql immutable
+language sql immutable set search_path = ''
 as $$
   select array_position(array[
     '브론즈 3','브론즈 2','브론즈 1',
@@ -61,7 +92,7 @@ revoke all on function public.crew_tier_rank(text) from public, anon, authentica
 -- 제어문자 + 자주 쓰이는 보이지 않는 유니코드 문자(폭 없는 공백 등)를 가진 문자열인지.
 -- 크루 이름 검증에만 씁니다. 닉네임은 별도로 한글·영문·숫자만 허용하는 규칙을 씁니다.
 create or replace function public.text_has_control_or_invisible(p text) returns boolean
-language sql immutable
+language sql immutable set search_path = ''
 as $$
   select p ~ '[[:cntrl:]]'
     or position(chr(8203) in p) > 0  -- zero-width space
@@ -102,6 +133,8 @@ create table public.crew_members (
   tier_baseline text,
   constraint crew_members_tier_name_check check (tier_name is null or public.crew_tier_rank(tier_name) is not null),
   constraint crew_members_tier_baseline_check check (tier_baseline is null or public.crew_tier_rank(tier_baseline) is not null),
+  -- 정상값의 최댓값은 lastDate + 55(src/lib/tier.ts의 computeTier 기준)이고, 오늘+56은
+  -- 그 위에 폰 시간대 차이를 위한 하루 여유분입니다. crew_set_tier 쪽 검증도 동일.
   constraint crew_members_tier_until_future_limit check (tier_until is null or tier_until <= public.kst_today() + 56)
 );
 -- 한 사람은 크루 하나(전역) — 크루별이 아니라 user_id 자체에 유니크.
@@ -111,7 +144,7 @@ create index crew_members_crew_order_idx on public.crew_members(crew_id, joined_
 
 comment on column public.crew_members.id is '크루 안에서만 쓰는 식별자. 크루원끼리 서로를 가리킬 때(내보내기 대상 지정 등) 이 id만 쓰고 user_id는 절대 내려주지 않음.';
 comment on column public.crew_members.tier_name is 'src/lib/tier.ts의 GRADES 이름과 반드시 일치해야 함(crew_tier_rank로 검증). 각자 폰에서 계산한 값을 본인이 직접 보고하는 값이라 — 값 자체를 속이는 것은 서버가 막을 수 없음(한계는 supabase/docs/crew-server.md 참고).';
-comment on column public.crew_members.tier_until is '"이 날짜까지 쉬는 중"(티어가 끝나는 날). 오늘(한국 시간) <= tier_until이면 쉬는 중으로 계산. 응답(crew_get)에는 이 날짜 자체를 내려주지 않고 파생된 쉬는중 여부만 줌.';
+comment on column public.crew_members.tier_until is '"이 날짜까지는 티어가 유효함"(src/lib/tier.ts의 computeTier가 쓰는 lastDate + 55). tier_until < 오늘(한국 시간)이면 쉬는 중으로 계산(crew_tier_is_resting). 응답(crew_get)에는 이 날짜 자체를 내려주지 않고 파생된 쉬는중 여부만 줌.';
 comment on column public.crew_members.tier_month is 'crew_set_tier가 마지막으로 호출된 때의 한국 시간 기준 년-월(YYYY-MM). 이번 달 승급 판정에만 씀.';
 comment on column public.crew_members.tier_baseline is '이번 달 승급을 계산하는 기준 티어. crew_set_tier의 규칙대로 월이 바뀔 때만 갱신됨.';
 
@@ -130,7 +163,7 @@ revoke all on public.crew_members from public, anon, authenticated;
 
 create or replace function public.crew_members_ordered(p_crew_id uuid)
 returns setof public.crew_members
-language sql stable
+language sql stable set search_path = ''
 as $$
   select * from public.crew_members
   where crew_id = p_crew_id
@@ -161,6 +194,12 @@ begin
   begin
     insert into public.profiles (id, nickname) values (auth.uid(), v_nick);
   exception when unique_violation then
+    -- 본인이 동시에 두 번 불러서 이 사이에 자기 프로필이 이미 생긴 경우일 수 있음
+    -- (그러면 profiles.id 기본키 충돌 — 닉네임이 겹친 게 아니라 통과시켜야 함).
+    -- 그게 아니면 진짜 다른 사람의 닉네임과 겹친 것.
+    if exists (select 1 from public.profiles where id = auth.uid()) then
+      return;
+    end if;
     raise exception 'nickname_taken';
   end;
 end;
@@ -246,8 +285,9 @@ begin
     insert into public.crew_members (crew_id, user_id, joined_at)
       values (v_crew.id, auth.uid(), clock_timestamp());
   exception when unique_violation then
-    -- 거의 동시에 다른 크루에 참여한 경우 — 방금 만든 크루는 치움
-    delete from public.crews where id = v_crew.id;
+    -- 거의 동시에 다른 크루에 참여/생성한 경우 — 아래 raise가 이 함수를 전체 실패시켜서
+    -- 방금 만든 crews 행도 함께 롤백됨. 따로 delete할 필요 없음(returns table(id,...)의
+    -- 출력 변수 id와 테이블 컬럼 id가 겹쳐 "column reference id is ambiguous"가 났었음).
     raise exception 'already_in_crew';
   end;
   return query select v_crew.id, v_crew.name, v_crew.invite_token;
@@ -365,12 +405,6 @@ begin
   if auth.uid() is null then
     raise exception 'auth_required';
   end if;
-  if p_tier_name is null then
-    raise exception 'tier_name_required';
-  end if;
-  if p_tier_until is not null and p_tier_until > public.kst_today() + 56 then
-    raise exception 'tier_until_too_far';
-  end if;
 
   select tier_name, tier_until, tier_month, tier_baseline
     into v_old
@@ -381,7 +415,22 @@ begin
     raise exception 'not_a_member';
   end if;
 
-  v_was_resting := v_old.tier_until is not null and v_old.tier_until >= public.kst_today();
+  if p_tier_name is null then
+    -- 기록을 전부 지워서 앱에 티어가 없어진 경우 — 크루 쪽도 비움.
+    update public.crew_members
+      set tier_name = null, tier_until = null, tier_month = null, tier_baseline = null
+      where crew_id = p_crew_id and user_id = auth.uid();
+    return;
+  end if;
+  if p_tier_until is null then
+    -- 날짜가 없으면 "영원히 쉬지 않음"이 되어 버려서 반드시 받아야 함.
+    raise exception 'tier_until_required';
+  end if;
+  if p_tier_until > public.kst_today() + 56 then
+    raise exception 'tier_until_too_far';
+  end if;
+
+  v_was_resting := public.crew_tier_is_resting(v_old.tier_until);
 
   if v_old.tier_name is null or v_was_resting then
     -- 티어가 처음 생겼거나, 쉬다가 돌아온 경우 → 기준 = 새 티어(승급 아님)
@@ -518,10 +567,10 @@ begin
         'id', m.id,
         'nickname', p.nickname,
         'tier_name', m.tier_name,
-        'resting', (m.tier_until is not null and m.tier_until >= public.kst_today()),
+        'resting', public.crew_tier_is_resting(m.tier_until),
         'promoted_from', case
           when m.tier_month = public.kst_month()
-            and not (m.tier_until is not null and m.tier_until >= public.kst_today())
+            and not public.crew_tier_is_resting(m.tier_until)
             and m.tier_name is not null and m.tier_baseline is not null
             and public.crew_tier_rank(m.tier_name) > public.crew_tier_rank(m.tier_baseline)
           then m.tier_baseline

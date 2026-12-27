@@ -110,8 +110,24 @@ else
 fi
 
 echo ""
-echo "=== [기준 10/보강] 내보내기(kick)와 초대코드 재발급이 한 트랜잭션으로 묶여야 함(이미 01에서 확인) ==="
-pass "01_permission_tests.sql의 '기준 5/11' 블록에서 확인됨(여기서는 재확인 생략)"
+echo "=== [재검수] 같은 사람이 크루 두 개를 동시에 생성 → 하나만 성공, 빈 크루가 남지 않아야 함 ==="
+U_DUP=$(sql "select test_make_user('dupcreate@example.invalid', '중복생성');")
+
+(as_user_sql "$U_DUP" "select pg_sleep(0.3); select id from crew_create('중복크루A', '무시됨');" > /tmp/pgtest/dupcreateA.out 2>&1) &
+PID1=$!
+(as_user_sql "$U_DUP" "select pg_sleep(0.3); select id from crew_create('중복크루B', '무시됨');" > /tmp/pgtest/dupcreateB.out 2>&1) &
+PID2=$!
+wait $PID1 $PID2
+
+MEMBERSHIPS_DUP=$(sql "select count(*) from crew_members where user_id='${U_DUP}'::uuid;")
+CREWS_DUP=$(sql "select count(*) from crews where name in ('중복크루A','중복크루B');")
+ERR_DUPA=$(grep -c ERROR /tmp/pgtest/dupcreateA.out)
+ERR_DUPB=$(grep -c ERROR /tmp/pgtest/dupcreateB.out)
+if [ "$MEMBERSHIPS_DUP" = "1" ] && [ "$CREWS_DUP" = "1" ] && [ "$((ERR_DUPA + ERR_DUPB))" = "1" ]; then
+  pass "크루 하나만 남고(남은 크루 ${CREWS_DUP}개, 빈 크루 안 남음) 멤버십도 하나뿐, 한쪽은 already_in_crew로 막힘"
+else
+  fail "멤버십=${MEMBERSHIPS_DUP}(기대 1), 남은 크루=${CREWS_DUP}(기대 1), 에러난 쪽 수=$((ERR_DUPA + ERR_DUPB))(기대 1) — a:$(cat /tmp/pgtest/dupcreateA.out) / b:$(cat /tmp/pgtest/dupcreateB.out)"
+fi
 
 echo ""
 echo "=== [기준 12] 계정 삭제(= auth.users 삭제로 인한 cascade)도 나가기와 똑같이 정리되어야 함 ==="

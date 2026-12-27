@@ -110,14 +110,15 @@ set role authenticated;
 select test_act_as(:'a_id'::uuid, false);
 select crew_get() as a_crew \gset
 \echo '--- [검수4/9] crew_get() 응답에 금지된 필드가 없어야 함 ---'
-select test_expect_value('crew_get에 user_id 없음', 'false',
-  (select (:'a_crew'::jsonb #>> '{}') ~ 'user_id')::text);
-select test_expect_value('crew_get에 joined_at 없음', 'false',
-  (select (:'a_crew'::jsonb #>> '{}') ~ 'joined_at')::text);
-select test_expect_value('crew_get에 tier_until 없음', 'false',
-  (select (:'a_crew'::jsonb #>> '{}') ~ 'tier_until')::text);
 select test_expect_value('crew_get에서 A가 리더', 'true',
   (select (m->>'is_leader') from jsonb_array_elements(:'a_crew'::jsonb->'members') m where (m->>'is_me')::boolean));
+-- 금지어 검색 대신 키 목록 자체를 정확히 비교 — email처럼 새로 추가될 수 있는 필드까지
+-- 전부 잡아냄(문자열 훑기는 "이 네 단어만 없으면 됨"이라 그 외 필드가 섞여도 못 잡음).
+select test_expect_value('crew_get 최상위 키가 이 5개뿐', 'id,invite_token,members,name,next_leader_member_id',
+  (select string_agg(k, ',' order by k) from jsonb_object_keys(:'a_crew'::jsonb) k));
+select test_expect_value('crew_get 멤버 키가 이 7개뿐(email 포함 그 외 전혀 없음)',
+  'id,is_leader,is_me,nickname,promoted_from,resting,tier_name',
+  (select string_agg(k, ',' order by k) from jsonb_object_keys(:'a_crew'::jsonb->'members'->0) k));
 reset role;
 select id::text as b_member_id_expect from crew_members where crew_id = :'crew_id'::uuid and user_id = :'b_id'::uuid \gset
 set role authenticated;
@@ -144,44 +145,75 @@ select test_expect_error('비리더 kick 거부', 'leader_only',
   format('select crew_kick(%L::uuid, %L::uuid)', :'crew_id', :'b_member_id'));
 
 -- ============================================================
--- 7. 본인 티어는 본인만 — 잘못된 티어 이름 거부, 직접 UPDATE 거부, 56일 경계.
+-- 7. 본인 티어는 본인만 — 날짜 필수(없으면 tier_until_required), null로 비우기 가능,
+--    잘못된 티어 이름 거부, 직접 UPDATE 거부, 56일 경계, 쉬는 중 경계(어제/오늘/내일).
 -- ============================================================
 \echo '--- [검수6] 본인 티어 설정/검증 ---'
-select test_expect_ok('B가 본인 티어 설정', format('select crew_set_tier(%L::uuid, %L, null)', :'crew_id', '골드 2'));
-select test_expect_error('존재하지 않는 티어 이름 거부',
-  'new row for relation "crew_members" violates check constraint "crew_members_tier_name_check"',
-  format('select crew_set_tier(%L::uuid, %L, null)', :'crew_id', '다이아몬드999'));
-select test_expect_error('직접 UPDATE는 애초에 권한 없음', 'permission denied for table crew_members',
-  format('update crew_members set tier_name = %L where crew_id = %L::uuid', '챌린저', :'crew_id'));
-
 reset role;
 select (now() at time zone 'Asia/Seoul')::date as kst_today \gset
 set role authenticated;
 select test_act_as(:'b_id'::uuid, false);
+select test_expect_error('티어 이름만 있고 날짜 없으면 거부', 'tier_until_required',
+  format('select crew_set_tier(%L::uuid, %L, null)', :'crew_id', '골드 2'));
+select test_expect_ok('B가 본인 티어 설정(미래 날짜)',
+  format('select crew_set_tier(%L::uuid, %L, %L::date)', :'crew_id', '골드 2', (:'kst_today'::date + 10)::text));
+select test_expect_error('존재하지 않는 티어 이름 거부',
+  'new row for relation "crew_members" violates check constraint "crew_members_tier_name_check"',
+  format('select crew_set_tier(%L::uuid, %L, %L::date)', :'crew_id', '다이아몬드999', (:'kst_today'::date + 10)::text));
+select test_expect_error('직접 UPDATE는 애초에 권한 없음', 'permission denied for table crew_members',
+  format('update crew_members set tier_name = %L where crew_id = %L::uuid', '챌린저', :'crew_id'));
+
 select test_expect_ok('오늘+56일은 허용',
   format('select crew_set_tier(%L::uuid, %L, %L::date)', :'crew_id', '골드 2', (:'kst_today'::date + 56)::text));
 select test_expect_error('오늘+57일은 거부', 'tier_until_too_far',
   format('select crew_set_tier(%L::uuid, %L, %L::date)', :'crew_id', '골드 2', (:'kst_today'::date + 57)::text));
 
+\echo '--- [재검수1] 쉬는 중 경계: 어제=쉬는 중, 오늘=아님, 내일=아님 ---'
+select test_expect_ok('과거 날짜(어제)도 그대로 설정 가능',
+  format('select crew_set_tier(%L::uuid, %L, %L::date)', :'crew_id', '골드 2', (:'kst_today'::date - 1)::text));
+select test_expect_value('tier_until=어제 → 쉬는 중', 'true',
+  (select m->>'resting' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean));
+select crew_set_tier(:'crew_id'::uuid, '골드 2', :'kst_today'::date);
+select test_expect_value('tier_until=오늘 → 쉬는 중 아님', 'false',
+  (select m->>'resting' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean));
+select crew_set_tier(:'crew_id'::uuid, '골드 2', (:'kst_today'::date + 1));
+select test_expect_value('tier_until=내일 → 쉬는 중 아님', 'false',
+  (select m->>'resting' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean));
+
+\echo '--- [재검수2] 티어를 null로 비우기(기록 전부 삭제 시나리오) ---'
+select test_expect_ok('티어를 null로 비우기',
+  format('select crew_set_tier(%L::uuid, null, null)', :'crew_id'));
+reset role;
+select test_expect_value('비운 뒤 tier_name이 실제로 null', '',
+  coalesce((select tier_name from crew_members where crew_id = :'crew_id'::uuid and user_id = :'b_id'::uuid), ''));
+set role authenticated;
+select test_act_as(:'b_id'::uuid, false);
+select test_expect_ok('비운 뒤 다시 설정 가능',
+  format('select crew_set_tier(%L::uuid, %L, %L::date)', :'crew_id', '골드 2', (:'kst_today'::date + 10)::text));
+
 -- ============================================================
 -- 8. 이번 달 승급 추적: 처음 설정(승급 아님) → 같은 달 두 번 승급(월초 기준 유지) →
---    쉬었다가 복귀(승급 아님) → 달이 바뀐 뒤 승급(기준=지난달 티어).
+--    과거 날짜로 쉬는 중이 됨(승급 아님) → 복귀(승급 아님) → 달이 바뀐 뒤 승급(기준=지난달 티어).
 -- ============================================================
 \echo '--- [검수6] 승급 추적 로직 ---'
 select test_act_as(:'e_id'::uuid, false);
 select id as promo_crew_id from crew_create('승급크루', '승급테스트') \gset
-select crew_set_tier(:'promo_crew_id'::uuid, '브론즈 3', null);
+select crew_set_tier(:'promo_crew_id'::uuid, '브론즈 3', (:'kst_today'::date + 10));
 select test_expect_value('첫 설정은 승급 아님', '',
   coalesce((select m->>'promoted_from' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean), ''));
 
-select crew_set_tier(:'promo_crew_id'::uuid, '브론즈 1', null);
+select crew_set_tier(:'promo_crew_id'::uuid, '브론즈 1', (:'kst_today'::date + 10));
 select test_expect_value('같은 달 승급 → 기준은 월초 티어(브론즈3)', '브론즈 3',
   (select m->>'promoted_from' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean));
 
-select crew_set_tier(:'promo_crew_id'::uuid, '브론즈 1', (:'kst_today'::date + 10));
-select test_expect_value('쉬는 중 표시', 'true',
+-- 과거 날짜 = 기록이 끊겨서 쉬는 중이 된 상태를 흉내냄.
+select crew_set_tier(:'promo_crew_id'::uuid, '브론즈 1', (:'kst_today'::date - 1));
+select test_expect_value('쉬는 중(tier_until이 과거)', 'true',
   (select m->>'resting' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean));
-select crew_set_tier(:'promo_crew_id'::uuid, '실버 2', null);
+select test_expect_value('쉬는 중일 땐 승급 아님', '',
+  coalesce((select m->>'promoted_from' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean), ''));
+
+select crew_set_tier(:'promo_crew_id'::uuid, '실버 2', (:'kst_today'::date + 10));
 select test_expect_value('복귀 후 새 티어 보고는 승급 아님', '',
   coalesce((select m->>'promoted_from' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean), ''));
 select test_expect_value('복귀 후 쉬는 중 아님', 'false',
@@ -191,9 +223,14 @@ reset role;
 update crew_members set tier_month = '2000-01' where crew_id = :'promo_crew_id'::uuid and user_id = :'e_id'::uuid;
 set role authenticated;
 select test_act_as(:'e_id'::uuid, false);
-select crew_set_tier(:'promo_crew_id'::uuid, '실버 1', null);
+select crew_set_tier(:'promo_crew_id'::uuid, '실버 1', (:'kst_today'::date + 10));
 select test_expect_value('달이 바뀌면 기준=지난달 티어(실버2)', '실버 2',
   (select m->>'promoted_from' from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean));
+
+select test_expect_ok('승급크루에서도 티어를 null로 비울 수 있음',
+  format('select crew_set_tier(%L::uuid, null, null)', :'promo_crew_id'));
+select test_expect_error('비운 뒤라도 날짜 없이 티어만 설정하면 거부', 'tier_until_required',
+  format('select crew_set_tier(%L::uuid, %L, null)', :'promo_crew_id', '골드 1'));
 
 -- ============================================================
 -- 9. 닉네임: 처음 참여하는 사람만 검증(길이·문자), 겹치면 nickname_taken, 규칙 위반은
@@ -217,10 +254,20 @@ reset role;
 insert into auth.users (id, email) values (gen_random_uuid(), 'g@example.invalid') returning id as g_id \gset
 set role authenticated;
 select test_act_as(:'g_id'::uuid, false);
-select test_expect_ok('이미 있는 닉네임 그대로 쓰는 재참여는 충돌 아님',
-  -- g는 프로필이 없으니 먼저 만들고, 같은 닉네임으로 다시 "참여 시도"는 b가 이미 멤버라 already_in_crew가
-  -- 나는 게 정상 — 여기서는 단지 처음 참여가 닉네임 규칙을 통과하는지만 확인
+select test_expect_ok('처음 참여하는 G, 규칙 통과하는 새 닉네임',
   format('select crew_join(%L::uuid, %L)', :'token', '새러너G'));
+
+\echo '--- [재검수3] 이미 프로필 있는 사람이 다른 닉네임으로 참여해도 기존 닉네임 유지 ---'
+select test_act_as(:'c_id'::uuid, false);
+select test_expect_ok('프로필 있는 C가 전혀 다른 닉네임으로 참여 시도(닉네임 인자는 무시됨)',
+  format('select crew_join(%L::uuid, %L)', :'token', '전혀다른이름'));
+reset role;
+select test_expect_value('참여해도 기존 닉네임(러너C) 그대로', '러너C',
+  (select nickname from profiles where id = :'c_id'::uuid));
+set role authenticated;
+select test_act_as(:'c_id'::uuid, false);
+select test_expect_ok('C는 테스트 끝났으니 다시 나가기(이후 멤버수 계산에 안 섞이게)',
+  format('select crew_leave(%L::uuid)', :'crew_id'));
 
 -- ============================================================
 -- 10. 크루 이름: 길이, 제어/보이지 않는 문자 거부.
@@ -235,7 +282,36 @@ select test_expect_error('폭없는공백 포함 크루 이름 거부', 'crew_na
   format('select crew_create(%L, %L)', '크루' || chr(8203), '러너C'));
 
 -- ============================================================
--- 11. 내보내기: 초대코드가 같이 바뀌고, 내보내진 사람은 바로 못 읽음.
+-- 10b. 리더 성공 경로(이름 변경/초대코드 재발급/삭제)와, 다른 크루 리더가 남의 크루를
+--      바꾸려 하면 leader_only여야 함(재검수 보강) — 던지는 크루로 확인.
+-- ============================================================
+\echo '--- [재검수4] 리더 성공 경로 + 다른 크루 리더는 leader_only ---'
+select test_act_as(:'c_id'::uuid, false);
+select id as throwaway_crew_id from crew_create('던지는크루', '러너C') \gset
+select test_expect_ok('리더가 자기 크루 이름 바꾸기 성공',
+  format('select crew_rename(%L::uuid, %L)', :'throwaway_crew_id', '바뀐던지는크루'));
+select test_expect_ok('리더가 자기 크루 초대코드 재발급 성공',
+  format('select crew_regenerate_invite(%L::uuid)', :'throwaway_crew_id'));
+
+-- A는 다른 크루(crew_id)의 리더지 이 던지는 크루의 멤버조차 아님 — leader_only로 막혀야 함.
+select test_act_as(:'a_id'::uuid, false);
+select test_expect_error('다른 크루 리더(A)가 이 크루 이름 바꾸려 하면 leader_only', 'leader_only',
+  format('select crew_rename(%L::uuid, %L)', :'throwaway_crew_id', 'A맘대로'));
+select test_expect_error('다른 크루 리더(A)가 이 크루 초대코드 재발급하려 하면 leader_only', 'leader_only',
+  format('select crew_regenerate_invite(%L::uuid)', :'throwaway_crew_id'));
+select test_expect_error('다른 크루 리더(A)가 이 크루 삭제하려 하면 leader_only', 'leader_only',
+  format('select crew_delete(%L::uuid)', :'throwaway_crew_id'));
+
+select test_act_as(:'c_id'::uuid, false);
+select test_expect_ok('리더가 자기 크루 삭제 성공',
+  format('select crew_delete(%L::uuid)', :'throwaway_crew_id'));
+reset role;
+select test_expect_value('삭제 후 크루 행 자체가 없음', '0',
+  (select count(*)::text from crews where id = :'throwaway_crew_id'::uuid));
+set role authenticated;
+
+-- ============================================================
+-- 11. 내보내기: 초대코드가 같이 바뀌고, 내보내진 사람은 바로 못 읽고, 옛 코드로 재참여도 거부됨.
 -- ============================================================
 \echo '--- [검수5/11] 리더 A가 B를 내보냄 — 초대코드도 바뀜 ---'
 select test_act_as(:'a_id'::uuid, false);
@@ -246,19 +322,26 @@ select test_expect_value('옛 초대코드 preview는 0행', '0',
   (select count(*)::text from crew_preview(:'token'::uuid)));
 select test_expect_value('새 초대코드 preview는 1행', '1',
   (select count(*)::text from crew_preview(:'new_token'::uuid)));
+select test_expect_error('내보내진 B가 옛 초대코드로 재참여 시도 → invite_invalid', 'invite_invalid',
+  format('select crew_join(%L::uuid, %L)', :'token', '다시러너B'));
 
 -- ============================================================
--- 12. 리더 나가기 → 다음 사람에게 자동 승계. 리더 혼자 남은 크루 나가면 삭제.
+-- 12. 리더가 crew_leave로 나가면 다음 사람에게 자동 승계. 마지막 멤버가 나가면 삭제.
 -- ============================================================
-\echo '--- 리더 나가기 승계 + 혼자 남으면 삭제 ---'
+\echo '--- [재검수5] 리더 A가 crew_leave로 나가면 F가 새 리더가 되어야 함 ---'
+select test_act_as(:'a_id'::uuid, false);
+select test_expect_ok('리더 A 나가기', format('select crew_leave(%L::uuid)', :'crew_id'));
 select test_act_as(:'f_id'::uuid, false);
-select test_expect_ok('F 나가기', format('select crew_leave(%L::uuid)', :'crew_id'));
+select test_expect_value('A가 나간 뒤 F가 새 리더', 'true',
+  (select (m->>'is_leader') from jsonb_array_elements(crew_get()->'members') m where (m->>'is_me')::boolean));
+
+\echo '--- 남은 사람도 모두 나가면 크루가 삭제되어야 함 ---'
 select test_act_as(:'g_id'::uuid, false);
 select test_expect_ok('G 나가기', format('select crew_leave(%L::uuid)', :'crew_id'));
-select test_act_as(:'a_id'::uuid, false);
-select test_expect_ok('마지막 멤버(리더) A 나가기', format('select crew_leave(%L::uuid)', :'crew_id'));
+select test_act_as(:'f_id'::uuid, false);
+select test_expect_ok('마지막 멤버(리더) F 나가기', format('select crew_leave(%L::uuid)', :'crew_id'));
 reset role;
-select test_expect_value('A 나간 뒤 크루 자동 삭제(트리거)', '0',
+select test_expect_value('F 나간 뒤 크루 자동 삭제(트리거)', '0',
   (select count(*)::text from crews where id = :'crew_id'::uuid));
 set role authenticated;
 
