@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   codePointLength,
   crewCreate,
@@ -13,6 +13,7 @@ import { crewInviteUrl } from "../lib/crewLink";
 import { crewErrorMessage } from "../lib/crewMessages";
 import { useApp } from "../state/AppContext";
 import Sheet from "../components/Sheet";
+import { LinkGlyph } from "../components/crewIcons";
 
 function capCodePoints(v: string, max: number): string {
   return [...v].slice(0, max).join("");
@@ -33,6 +34,7 @@ export default function CrewCreateSheet() {
   const [errCode, setErrCode] = useState<CrewErrorCode | null>(null);
   const [done, setDone] = useState<{ name: string; inviteUrl: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const submittingRef = useRef(false);
 
   const nameLen = codePointLength(name.trim());
   const nameErr = !composingName && name.length > 0 ? crewNameError(name) : null;
@@ -42,12 +44,17 @@ export default function CrewCreateSheet() {
 
   const canSubmit =
     !submitting &&
+    !serverNameErr &&
+    !serverNickErr &&
     crewNameError(name) === null &&
     (!!existingNick || crewNicknameError(nick) === null);
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!canSubmit || submitting) return;
+    // state(submitting)만으로는 아주 빠르게 두 번 누르면(다시 그려지기 전) 두 번 나갈 수
+    // 있어서(검수 피드백), ref로 한 번 더 막습니다 — 초대 화면(CrewInvite.doJoin)과 같은 방식.
+    if (!canSubmit || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setErrCode(null);
     ensureCrewAuth(A)
@@ -57,12 +64,14 @@ export default function CrewCreateSheet() {
         return crewCreate(r.A, name, existingNick || nick);
       })
       .then((summary) => {
-        if (!existingNick) mutateA((a) => ({ ...a, nick: nick.trim() }));
+        if (!existingNick) mutateA((cur) => ({ ...cur, nick: nick.trim() }));
         setDone({ name: summary.name, inviteUrl: crewInviteUrl(summary.invite_token) });
-        setSubmitting(false);
       })
       .catch((e: unknown) => {
         setErrCode(crewErrorCode(e));
+      })
+      .finally(() => {
+        submittingRef.current = false;
         setSubmitting(false);
       });
   }
@@ -88,12 +97,13 @@ export default function CrewCreateSheet() {
         <p className="meta">{done.name}에 같이 달리는 사람을 초대해 보세요.</p>
         <div className="crewdone">
           <div className="box">
+            <LinkGlyph />
             <span>{done.inviteUrl}</span>
           </div>
           <p className="hint">링크를 받은 사람은 닉네임만 넣으면 들어와요.</p>
           <div className="row">
             <button className="btn" type="button" onClick={shareLink}>초대 링크 보내기</button>
-            <button className="btn ghost" type="button" onClick={copyLink}>{copied ? "복사했어요" : "링크 복사"}</button>
+            <button className="btn ghost" type="button" onClick={copyLink}><LinkGlyph />{copied ? "복사했어요" : "링크 복사"}</button>
             <button className="later" type="button" onClick={closeSheet}>나중에</button>
           </div>
         </div>
@@ -156,7 +166,7 @@ export default function CrewCreateSheet() {
         )}
 
         {errCode && !serverNameErr && !serverNickErr && (
-          <p className="err">{crewErrorMessage(errCode)}</p>
+          <p className="crewerr">{crewErrorMessage(errCode)}</p>
         )}
 
         <button className="btn crewbtn" type="submit" aria-disabled={!canSubmit} disabled={!canSubmit}>
