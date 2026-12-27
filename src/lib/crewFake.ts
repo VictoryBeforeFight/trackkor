@@ -264,7 +264,10 @@ export function crewFakePreview(inviteToken: string): Promise<CrewPreview | null
   });
 }
 export function crewFakeGet(_A: AuthState): Promise<CrewState | null> {
-  return withFault(() => Promise.resolve(toState(myStore)));
+  // 내가 그 크루의 멤버가 아니면(나가거나 내보내진 뒤) null — 실제 서버와 같은 동작(검수 피드백:
+  // crewFakeLeave가 "나"를 멤버에서 뺀 뒤에도 myStore 자체는 남아 있어서, 나간 사람 화면에
+  // 계속 그 크루가 보였음).
+  return withFault(() => Promise.resolve(hasMe() ? toState(myStore) : null));
 }
 export function crewFakeCreate(
   A: AuthState,

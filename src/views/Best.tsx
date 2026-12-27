@@ -265,7 +265,7 @@ type CrewLoad = { k: "loading" } | { k: "ok"; crew: CrewState | null; offline: b
 const CREW_MUTATING_SHEETS = new Set(["crewCreate", "crewMenu", "crewRename", "crewConfirm", "crewKickConfirm"]);
 
 function CrewOrCourse() {
-  const { A, sheet } = useApp();
+  const { A, sheet, online } = useApp();
   const [tab, setTab] = useState<"crew" | "course">("course");
   const [autoApplied, setAutoApplied] = useState(false);
   const [load, setLoad] = useState<CrewLoad>({ k: "loading" });
@@ -324,6 +324,22 @@ function CrewOrCourse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
 
+  // 인터넷이 끊겼다가 돌아오면 크루 정보를 한 번 다시 받습니다(검수 피드백: 전에는 다시
+  // 받기에 실패한 뒤에만 오프라인 띠가 떴음 — 브라우저가 오프라인인 동안은 아예 다시
+  // 받지도 않았으니 띠도 뜨지 않았음). 꺼졌을 때는 따로 할 일이 없습니다 — 아래 render에서
+  // online을 직접 봐서 바로 띠를 켭니다.
+  const onlineRef = useRef(online);
+  useEffect(() => {
+    const was = onlineRef.current;
+    onlineRef.current = online;
+    if (!was && online) reload(uidRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
+
+  // 오프라인 띠: 지난 조회가 실패해서 오래된 정보를 보여 주는 중이거나, 지금 당장 브라우저가
+  // 오프라인인 경우 — 조회를 아직 한 번도 다시 안 걸어 봤어도 바로 떠야 합니다(검수 피드백).
+  const crewOffline = (load.k === "ok" && load.offline) || !online;
+
   return (
     <>
       {tab === "course" && <p className="sub">코스를 골라 환산 기록 순위를 봐요</p>}
@@ -334,7 +350,7 @@ function CrewOrCourse() {
       {tab === "crew" ? (
         load.k === "loading" ? <div className="empty">불러오는 중이에요…</div>
         : load.k === "error" ? <CrewLoadError offline={load.offline} onRetry={() => reload(uidRef.current)} />
-        : load.crew ? <CrewScreen crew={load.crew} offline={load.offline} /> : <CrewEmpty />
+        : load.crew ? <CrewScreen crew={load.crew} offline={crewOffline} /> : <CrewEmpty />
       ) : (
         <RankBody />
       )}

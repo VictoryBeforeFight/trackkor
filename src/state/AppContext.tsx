@@ -74,6 +74,7 @@ interface Ctx {
   mutateA: (fn: (a: AuthState) => AuthState) => void;
   openSheet: (s: SheetState) => void;
   closeSheet: () => void;
+  setSheetBusy: (busy: boolean) => void;
   toast: string | null;
   showToast: (msg: string) => void;
   openPromote: (tier: NonNullable<ReturnType<typeof computeTier>>, isFirst: boolean) => void;
@@ -177,7 +178,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [mutateA]);
 
   const openSheet = useCallback((s: SheetState) => setSheet(s), []);
+  // 확인 창이 요청을 보내는 동안 잠그는 플래그 — 그동안은 바깥 누르기/Escape/"취소"로도
+  // 못 닫게 해야 합니다(검수 피드백: 삭제 요청 중 취소를 눌러도 삭제가 그대로 됨). ref라서
+  // closeSheet 자체는 다시 만들 필요 없이 그대로 최신 값을 봅니다.
+  const sheetBusyRef = useRef(false);
+  const setSheetBusy = useCallback((busy: boolean) => { sheetBusyRef.current = busy; }, []);
   const closeSheet = useCallback(() => {
+    if (sheetBusyRef.current) return;
     setSheet(null);
     setS((cur) => {
       if (hashRef.current === "best") {
@@ -444,10 +451,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale,
       courseSlug, coName, coKm,
-      mutateS, mutateA, openSheet, closeSheet, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale,
+      mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale,
       afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
+    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

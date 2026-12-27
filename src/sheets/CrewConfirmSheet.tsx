@@ -9,7 +9,7 @@ import { lockScroll, unlockScroll } from "../components/Sheet";
 /** SPEC v1.4 §7 확인 창 — 삭제/나가기/링크 새로 만들기. 가운데 role="alertdialog",
  * <Sheet>(아래서 올라오는 시트)가 아니라 따로 둔 화면 가운데 레이어입니다. */
 export default function CrewConfirmSheet({ crew, action }: { crew: CrewState; action: "delete" | "leave" | "regenInvite" }) {
-  const { A, closeSheet, showToast } = useApp();
+  const { A, closeSheet, setSheetBusy, showToast } = useApp();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const submittingRef = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -54,12 +54,18 @@ export default function CrewConfirmSheet({ crew, action }: { crew: CrewState; ac
     if (submittingRef.current) return;
     submittingRef.current = true;
     setBusy(true);
+    setSheetBusy(true); // 보내는 동안 취소/바깥 누르기/Escape로 못 닫게 잠금(검수 피드백)
     const req = action === "delete" ? crewDelete(A, crew.id)
       : action === "regenInvite" ? crewRegenerateInvite(A, crew.id)
         : crewLeave(A, crew.id);
     req
-      .then(() => { closeSheet(); })
+      .then(() => {
+        setSheetBusy(false);
+        closeSheet();
+        if (action === "regenInvite") showToast("새 링크를 만들었어요.");
+      })
       .catch((e: unknown) => {
+        setSheetBusy(false);
         closeSheet();
         showToast(crewErrorMessage(crewErrorCode(e)));
       })
@@ -72,7 +78,7 @@ export default function CrewConfirmSheet({ crew, action }: { crew: CrewState; ac
         <h3>{title}</h3>
         <p>{body}</p>
         <div className="row">
-          <button type="button" className="btn ghost" ref={cancelRef} onClick={closeSheet}>취소</button>
+          <button type="button" className="btn ghost" ref={cancelRef} disabled={busy} onClick={closeSheet}>취소</button>
           <button type="button" className={"btn" + (danger ? " danger" : "")} disabled={busy} onClick={onConfirm}>
             {confirmLabel}
           </button>

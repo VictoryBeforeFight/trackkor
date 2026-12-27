@@ -263,7 +263,10 @@ describe("crewFake — crewFakeKick/crewFakeLeave/crewFakeDelete", () => {
   it("leave하면 나만 빠지고, 남으면 다음 사람이 리더", async () => {
     resetCrewFake("normal");
     await crewFakeLeave(A, "c");
-    const after = await crewFakeGet(A);
+    // 나간 사람 기준으로는 이제 이 크루의 멤버가 아니라서 crewFakeGet이 null을 줍니다(검수
+    // 피드백) — 남은 멤버 쪽 상태는 peekCrewFake로 내부를 직접 들여다봅니다.
+    expect(await crewFakeGet(A)).toBeNull();
+    const after = peekCrewFake();
     expect(after!.members.some((m) => m.is_me)).toBe(false);
     expect(after!.members[0].is_leader).toBe(true);
   });

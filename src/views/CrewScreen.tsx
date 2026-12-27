@@ -44,7 +44,7 @@ function TierDistGrid({ members }: { members: CrewMember[] }) {
     ? `${parts.join(", ")}. 티어는 각자 직접 넣은 기록 기준이에요.`
     : "티어는 각자 직접 넣은 기록 기준이에요.";
   return (
-    <>
+    <div className="tierdistsec">
       <div className="tierdist">
         {dist.map((slot) => (
           <div className={"cell" + (slot.count === 0 ? " zero" : "")} key={slot.family}>
@@ -55,7 +55,7 @@ function TierDistGrid({ members }: { members: CrewMember[] }) {
         ))}
       </div>
       <p className="fine">{sub}</p>
-    </>
+    </div>
   );
 }
 
@@ -126,9 +126,14 @@ function useInvite(crew: CrewState, offline: boolean) {
     const url = crewInviteUrl(crew.invite_token);
     if (navigator.share) {
       navigator.share({ title: "TRACK 크루 초대", url }).catch(() => {});
-    } else {
-      navigator.clipboard?.writeText(url).then(() => showToast("링크를 복사했어요."));
+      return;
     }
+    // 검수 피드백: clipboard가 없거나 복사가 실패하면 아무 반응이 없었음 — 실패해도 알림을 남김.
+    if (!navigator.clipboard) { showToast("링크를 복사하지 못했어요."); return; }
+    navigator.clipboard.writeText(url).then(
+      () => showToast("링크를 복사했어요."),
+      () => showToast("링크를 복사하지 못했어요."),
+    );
   };
 }
 
