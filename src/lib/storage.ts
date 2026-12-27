@@ -1,3 +1,5 @@
+import { todayISO } from "./date";
+import { currentSeasonKey, seasonKeyStr } from "./season";
 import type { Run } from "./tier";
 
 export const KEY = "track_mvp_v1";
@@ -27,6 +29,9 @@ export interface AppStorage {
   tierGender?: "m" | "f" | "";
   tierBirthYear?: number;
   tierResultSeen?: boolean;
+  /** 마무리 화면을 확인한 가장 최근 시즌 key("2027-1") — 이 값이 없으면(이 기능이 막 생겼을 때)
+   * 옛 시즌 마무리가 갑자기 뜨지 않도록 loadStorage에서 "지금 시즌"으로 채워 둡니다. */
+  seasonSeen?: string;
 }
 
 export interface AuthState {
@@ -69,6 +74,9 @@ export function loadStorage(): AppStorage {
     S = merge(seed(), { name: S.name, goal: S.goal, goalSet: S.goalSet });
     saveStorage(S);
   }
+  // 이 기능이 생기기 전부터 쓰던(또는 예전 내보내기를 불러온) 사용자는 "지금 시즌"을 확인한
+  // 것으로 쳐서, 이미 끝난 옛 시즌의 마무리 화면이 갑자기 뜨지 않게 합니다.
+  if (!S.seasonSeen) S.seasonSeen = seasonKeyStr(currentSeasonKey(todayISO()));
   return S;
 }
 

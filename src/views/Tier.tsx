@@ -61,7 +61,7 @@ function NoRecordScreen() {
 }
 
 export default function Tier() {
-  const { S, openSheet } = useApp();
+  const { S, openSheet, maybeShowSeasonFinale } = useApp();
   const state = decideTierViewState(S.tierGender, S.tierBirthYear, S.runs);
   const t = computeTier(S.runs, S.tierGender, S.tierBirthYear);
 
@@ -70,6 +70,7 @@ export default function Tier() {
   // 화면을 보는 것만으로 세지 않고, "티어 정보 넣기"를 실제로 누를 때만 셉니다.
   useEffect(() => {
     trackTier("view");
+    maybeShowSeasonFinale();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -118,9 +119,6 @@ export default function Tier() {
           </div>
         ))}
       </div>
-      <div style={{ height: 16 }} />
-      <p className="hint" style={{ marginBottom: 8 }}>워치 기록을 자동으로 불러오는 앱을 준비하고 있어요.</p>
-      <a className="btn ghost sm" href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener" onClick={() => trackTier("signup")}>나오면 알림 받기</a>
       <div style={{ height: 16 }} />
       <button className="btn ghost sm" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>성별·출생연도 수정</button>
       <details style={{ marginTop: 14 }}>

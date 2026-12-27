@@ -4,6 +4,7 @@ import Tabs from "./components/Tabs";
 import { Wordmark } from "./components/Logo";
 import { UserIcon } from "./components/Icons";
 import PromoteOverlay from "./components/PromoteOverlay";
+import SeasonFinaleOverlay from "./components/SeasonFinaleOverlay";
 import Home from "./views/Home";
 import Runs from "./views/Runs";
 import Best from "./views/Best";
@@ -71,7 +72,7 @@ function SaveFailBanner() {
 }
 
 function Shell() {
-  const { hash, promote } = useApp();
+  const { hash, promote, seasonFinale } = useApp();
   const view = VIEWS[hash] ? hash : "home";
   const heroView = view === "home" || view === "tier";
   useEffect(() => {
@@ -93,6 +94,7 @@ function Shell() {
       <Tabs current={VIEWS[hash] ? hash : "home"} />
       <div id="modal"><SheetHost /></div>
       {promote && <PromoteOverlay grade={promote.tier.grade} score={promote.tier.score} isFirst={promote.isFirst} />}
+      {!promote && seasonFinale && <SeasonFinaleOverlay season={seasonFinale} />}
     </div>
   );
 }

@@ -225,6 +225,7 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .promo-text h2{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.02em}
 .promo-score{color:var(--muted);font-family:var(--num);font-size:15px;margin:0}
 .promo-actions{width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;margin-top:26px}
+.season-finale-medal{width:100%;height:100%;object-fit:contain}
 
 .empty{text-align:center;color:var(--muted);font-size:13.5px;padding:34px 18px;border:1px dashed var(--line);border-radius:16px}
 .empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}

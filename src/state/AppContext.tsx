@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppStorage, AuthState, Race, loadAuth, loadStorage, saveAuth, saveStorage, seed as seedStorage } from "../lib/storage";
 import { Run, computeTier, gradeRank } from "../lib/tier";
+import { allSeasonsWithRuns, seasonFinaleDue, type Season } from "../lib/season";
+import { todayISO } from "../lib/date";
 import {
   BoardRow, Course, DEFAULT_COURSE_SLUG, SB_ON, loadBoard as sbLoadBoard, loadCourse as sbLoadCourse,
   loadCourses as sbLoadCourses, loadMe as sbLoadMe, consumeHash, signOut as sbSignOut,
@@ -47,6 +49,7 @@ interface Ctx {
   hash: string;
   sheet: SheetState;
   promote: PromoteState | null;
+  seasonFinale: Season | null;
   courseSlug: () => string;
   coName: () => string;
   coKm: () => number;
@@ -56,6 +59,8 @@ interface Ctx {
   closeSheet: () => void;
   openPromote: (tier: NonNullable<ReturnType<typeof computeTier>>, isFirst: boolean) => void;
   closePromote: () => void;
+  maybeShowSeasonFinale: () => void;
+  closeSeasonFinale: () => void;
   afterRank: () => void;
   switchCourse: (slug: string) => void;
   maybeShowTierUp: (beforeTier: ReturnType<typeof computeTier>) => boolean;
@@ -96,6 +101,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   hashRef.current = hash;
   const [sheet, setSheet] = useState<SheetState>(null);
   const [promote, setPromote] = useState<PromoteState | null>(null);
+  const [seasonFinale, setSeasonFinale] = useState<Season | null>(null);
 
   const courseCacheRef = useRef<{ slug: string; course: Course } | null>(null);
 
@@ -135,6 +141,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPromote({ tier, isFirst });
   }, []);
   const closePromote = useCallback(() => setPromote(null), []);
+  const closeSeasonFinale = useCallback(() => setSeasonFinale(null), []);
+  // 티어 화면을 열 때마다 불려서, 끝난 뒤 아직 안 본 시즌이 있으면 마무리 화면을 한 번 띄웁니다.
+  // 승급 화면이 떠 있으면(마침 그 순간 다른 곳에서 승급 중이면) 이번엔 건너뛰고 다음에 다시 시도합니다.
+  const maybeShowSeasonFinale = useCallback(() => {
+    if (promote) return;
+    setS((cur) => {
+      const seasons = allSeasonsWithRuns(cur.runs, cur.tierGender, cur.tierBirthYear, todayISO());
+      const due = seasonFinaleDue(seasons, cur.seasonSeen);
+      if (!due) return cur;
+      setSeasonFinale(due);
+      const next = { ...cur, seasonSeen: due.key };
+      setSaveFailed(!saveStorage(next));
+      return next;
+    });
+  }, [promote]);
 
   const loadCourseCached = useCallback(
     (slug: string): Promise<Course | null> => {
@@ -287,12 +308,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         if (promote) closePromote();
+        else if (seasonFinale) closeSeasonFinale();
         else if (sheet) closeSheet();
       }
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [sheet, promote, closeSheet, closePromote]);
+  }, [sheet, promote, seasonFinale, closeSheet, closePromote, closeSeasonFinale]);
 
   // 부팅: 매직링크 토큰 소비 → 프로필/코스 로딩
   const bootedRef = useRef(false);
@@ -342,12 +364,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
-      S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote,
+      S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale,
       courseSlug, coName, coKm,
-      mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote,
+      mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, maybeShowSeasonFinale, closeSeasonFinale,
       afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
+    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, maybeShowSeasonFinale, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
