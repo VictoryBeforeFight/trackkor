@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { hasTierProfile, hasUsableRun, tierImg } from "../lib/tier";
 import { crewInviteUrl } from "../lib/crewLink";
-import { noTierCount, promotedThisMonth, restingCount, sortedCrewMembers, tierDistribution } from "../lib/crewScreen";
+import {
+  crewCardAvailable, crewCardData, noTierCount, promotedThisMonth, restingCount, sortedCrewMembers, tierDistribution,
+} from "../lib/crewScreen";
+import { shareCrewCard } from "../lib/shareCard";
 import type { CrewMember, CrewState } from "../lib/crewClient";
 import { MenuGlyph, ShareGlyph } from "../components/crewIcons";
 import { useApp } from "../state/AppContext";
@@ -167,6 +170,13 @@ export default function CrewScreen({ crew, offline }: { crew: CrewState; offline
     openSheet({ type: "crewMenu", crew });
   }
 
+  function makeCard() {
+    if (offline) { showToast("인터넷에 연결한 뒤 다시 해 주세요."); return; }
+    const data = crewCardData(crew.name, crew.members);
+    if (!crewCardAvailable(data)) { showToast("티어가 있는 크루원이 생기면 만들 수 있어요."); return; }
+    shareCrewCard(data).catch(() => {});
+  }
+
   return (
     <div className="crewscreen">
       {offline && (
@@ -192,11 +202,7 @@ export default function CrewScreen({ crew, offline }: { crew: CrewState; offline
             <button className="btn ghost crewsm" type="button" onClick={doInvite}>
               <ShareGlyph />초대하기
             </button>
-            <button
-              className="btn ghost crewsm"
-              type="button"
-              onClick={() => showToast(offline ? "인터넷에 연결한 뒤 다시 해 주세요." : "크루 카드는 곧 추가돼요.")}
-            >
+            <button className="btn ghost crewsm" type="button" onClick={makeCard}>
               크루 카드 만들기
             </button>
           </div>

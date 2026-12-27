@@ -57,3 +57,44 @@ export function nextLeaderNickname(members: CrewMember[], nextLeaderMemberId: st
   if (!nextLeaderMemberId) return null;
   return members.find((m) => m.id === nextLeaderMemberId)?.nickname ?? null;
 }
+
+/** 크루 카드(SPEC §9)에 필요한 수치를 미리 뽑아 둡니다 — 카드를 그리는 쪽(shareCard.ts)이
+ * 집계 규칙을 몰라도 되게. dist는 챌린저→브론즈(카드는 화면의 tierDistribution과 반대 순서). */
+export interface CrewCardData {
+  crewName: string;
+  total: number;
+  counted: number; // 티어가 있고 쉬지 않아서 막대에 들어간 사람 수(막대 합)
+  resting: number;
+  noTier: number;
+  dist: TierDistSlot[];
+}
+export function crewCardData(crewName: string, members: CrewMember[]): CrewCardData {
+  const dist = [...tierDistribution(members)].reverse();
+  const counted = dist.reduce((sum, d) => sum + d.count, 0);
+  return { crewName, total: members.length, counted, resting: restingCount(members), noTier: noTierCount(members), dist };
+}
+
+/** 셀 수 있는 티어가 있는 사람이 한 명도 없으면 카드를 만들지 않습니다(SPEC §9). */
+export function crewCardAvailable(data: CrewCardData): boolean {
+  return data.counted > 0;
+}
+
+export function crewCardBigLine(data: CrewCardData): string {
+  return data.counted < data.total
+    ? `크루원 ${data.total}명 중 ${data.counted}명의 티어`
+    : `크루원 ${data.total}명의 티어`;
+}
+
+export function crewCardSmallLine(data: CrewCardData): string | null {
+  const parts: string[] = [];
+  if (data.resting > 0) parts.push(`쉬는 중 ${data.resting}명`);
+  if (data.noTier > 0) parts.push(`티어 없음 ${data.noTier}명`);
+  if (parts.length === 0) return null;
+  return `${parts.join(", ")}은 빼고 셌어요.`;
+}
+
+/** 티어 막대 폭(최대 360px) — 가장 많은 티어가 꽉 차고, 1명 이상이면 최소 4%(SPEC §9). */
+export function crewCardBarWidth(count: number, maxCount: number): number {
+  if (count <= 0 || maxCount <= 0) return 0;
+  return Math.max(360 * 0.04, (count / maxCount) * 360);
+}

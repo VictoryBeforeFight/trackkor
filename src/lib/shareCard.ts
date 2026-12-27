@@ -1,4 +1,5 @@
-import { TIER_ART, tierImg } from "./tier";
+import { FAMILIES, TIER_ART, tierImg } from "./tier";
+import { crewCardBarWidth, crewCardBigLine, crewCardSmallLine, type CrewCardData } from "./crewScreen";
 
 /* 로고 워드마크 패스. viewBox가 "0 12 264.08 76"이라(y 12~88) 기준선은 88, 캡 높이는 29.5. */
 const LOGO_PATH =
@@ -286,5 +287,89 @@ export function shareSeasonColorCard(
   return Promise.all([fonts, loadImg(tierImg(family, step))]).then(([, medalImg]) => {
     const cv = drawSeasonCard(seasonLabel, dateRange, gradeName, score, medalImg);
     shareOrSaveBlob(cv, true, "track-season.png", "TRACK 시즌 카드", `${seasonLabel} ${gradeName} ${score}점`);
+  });
+}
+
+/* 크루 카드(SPEC §9) — 색 카드와 같은 1080x1920 틀을 쓰지만 배경은 항상 어두운 고정색이라
+   drawTierCard를 재사용하지 않고 따로 그립니다. 집계(막대 합/제외 인원/막대 폭)는 전부
+   crewScreen.ts의 crewCardData/crewCardBigLine 등 순수 함수가 맡고, 여기서는 좌표만 다룹니다. */
+export function drawCrewCard(data: CrewCardData, medalImgs: Record<string, HTMLImageElement | null>): HTMLCanvasElement {
+  const BG = "#14161A", FG = "#F4F5F2", MUT = "#A2A9B2", BAR = "#C6FF00";
+  const cv = document.createElement("canvas");
+  const W = 1080, H = 1920;
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext("2d")!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = FG;
+  ctx.save();
+  const logoScale = 0.65;
+  ctx.translate(72, 302 - logoScale * 88);
+  ctx.scale(logoScale, logoScale);
+  ctx.fill(logoPath2D);
+  ctx.restore();
+  ctx.textAlign = "right";
+  ctx.font = "500 34px 'Pretendard Variable',sans-serif";
+  ctx.fillText("trackkor.vercel.app", W - 72, 300);
+  ctx.textAlign = "left";
+  let fs = 110;
+  ctx.font = "900 " + fs + "px 'Pretendard Variable',sans-serif";
+  while (ctx.measureText(data.crewName).width > 936 && fs > 60) {
+    fs -= 4;
+    ctx.font = "900 " + fs + "px 'Pretendard Variable',sans-serif";
+  }
+  ctx.fillText(data.crewName, 72, 452);
+  ctx.font = "700 44px 'Pretendard Variable',sans-serif";
+  ctx.fillText(crewCardBigLine(data), 72, 524);
+  const small = crewCardSmallLine(data);
+  if (small) {
+    ctx.fillStyle = MUT;
+    ctx.font = "500 34px 'Pretendard Variable',sans-serif";
+    ctx.fillText(small, 72, 574);
+  }
+  ctx.fillStyle = MUT;
+  ctx.font = "500 38px 'Pretendard Variable',sans-serif";
+  ctx.fillText("티어는 각자 직접 넣은 기록 기준이에요", 72, 1566);
+  const maxCount = Math.max(0, ...data.dist.map((d) => d.count));
+  data.dist.forEach((slot, i) => {
+    const rowTop = 614 + i * 128;
+    const zero = slot.count === 0;
+    const img = medalImgs[slot.family];
+    if (img) {
+      ctx.save();
+      if (zero) ctx.filter = "brightness(0) invert(1) opacity(.15)";
+      ctx.drawImage(img, 72, rowTop, 116, 116);
+      ctx.restore();
+    }
+    ctx.fillStyle = zero ? MUT : FG;
+    ctx.textAlign = "left";
+    ctx.font = (zero ? "600 " : "800 ") + "48px 'Pretendard Variable',sans-serif";
+    ctx.fillText(slot.family, 212, rowTop + 74);
+    if (!zero) {
+      const bw = crewCardBarWidth(slot.count, maxCount);
+      ctx.fillStyle = BAR;
+      ctx.beginPath();
+      ctx.roundRect(460, rowTop + 45, bw, 26, 13);
+      ctx.fill();
+    }
+    ctx.fillStyle = zero ? MUT : FG;
+    ctx.textAlign = "right";
+    ctx.font = (zero ? "600 " : "800 ") + "52px 'Pretendard Variable',sans-serif";
+    ctx.fillText(slot.count + "명", W - 72, rowTop + 74);
+  });
+  return cv;
+}
+
+export function shareCrewCard(data: CrewCardData): Promise<void> {
+  const fonts = loadCardFonts(data.crewName, "쉬는 중 티어 없음 챌린저 마스터 다이아 플래티넘 골드 실버 브론즈");
+  const imgs = Promise.all(FAMILIES.map((f) => loadImg(tierImg(f, 1)).then((img) => [f, img] as const)));
+  return Promise.all([fonts, imgs]).then(([, pairs]) => {
+    const medalImgs: Record<string, HTMLImageElement | null> = {};
+    for (const [f, img] of pairs) medalImgs[f] = img;
+    const cv = drawCrewCard(data, medalImgs);
+    shareOrSaveBlob(cv, true, "track-crew.png", "TRACK 크루 카드", `${data.crewName} ${crewCardBigLine(data)}`);
   });
 }
