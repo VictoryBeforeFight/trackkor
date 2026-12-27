@@ -335,3 +335,13 @@ describe("crewFake — fault 보강(검수 피드백 7번: server, offline_after
     expect(r2).toEqual({ ok: false, reason: "offline" });
   });
 });
+
+describe("crewFake — report_server(D1 재검수 피드백: 보고만 실패)", () => {
+  afterEach(() => setCrewFakeFault(null));
+  it("crewFakeSetTier만 server로 실패하고, crewFakeGet은 평소대로 성공", async () => {
+    resetCrewFake("solo-no-tier");
+    setCrewFakeFault("report_server");
+    await expect(crewFakeSetTier(A, "crew-solo", "골드 2", "2027-01-01")).rejects.toThrow("server");
+    await expect(crewFakeGet(A)).resolves.not.toBeNull();
+  });
+});

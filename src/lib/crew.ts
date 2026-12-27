@@ -49,7 +49,7 @@ export function getCrewDemoScenario(): string | null {
  * 띠(받아 둔 데이터 + 지금은 오프라인)를 검수용으로 재현하기 위한 값입니다. */
 export const CREW_DEMO_FAULTS = [
   "offline", "rate_limited", "server", "slow", "offline_after_first",
-  "join_rate_limited", "join_server",
+  "join_rate_limited", "join_server", "report_server",
 ] as const;
 export type CrewDemoFault = (typeof CREW_DEMO_FAULTS)[number] | null;
 export function getCrewDemoFault(): CrewDemoFault {
@@ -338,6 +338,52 @@ export function shouldReportTier(
   if (prev.tier_name !== next.tier_name || prev.tier_until !== next.tier_until) return true;
   if (prev.reportedMonth !== currentMonth) return true;
   return false;
+}
+
+/** 실패한 보고 시도 — 성공과 달리 uid는 여기 안 넣습니다(호출하는 쪽이 메모리에만 두고
+ * uid가 바뀌면 그냥 버리므로). crew_id/tier_name/tier_until/reportedMonth가 전부 같은
+ * 시도는 "같은 실패"로 보고 다시 보내지 않습니다(D1 재검수 피드백: 서버가 계속 아프면
+ * 모든 사용자가 계속 두드리는 문제). */
+export interface TierReportAttempt {
+  crew_id: string;
+  tier_name: string | null;
+  tier_until: string | null;
+  reportedMonth: string;
+}
+function sameAttempt(a: TierReportAttempt | undefined, next: TierReportPayload, crewId: string, month: string): boolean {
+  return !!a && a.crew_id === crewId && a.tier_name === next.tier_name
+    && a.tier_until === next.tier_until && a.reportedMonth === month;
+}
+
+/** 보고를 실제로 보낼지 최종 결정하는 순수 함수(D1 재검수 피드백) — AppContext의 effect가
+ * 뭘 하든 이 함수 하나로 좁혀서, "같은 보고가 반복된다" 같은 버그를 표 테스트로 잡습니다.
+ * - prev: 지난번 "성공"한 보고(uid별로 저장된 값).
+ * - lastFailed: 지난번 "실패"한 시도(메모리에만 둠, 앱을 새로 열거나 재연결하면 비워짐).
+ * - serverTierName: 서버가 지금 보여주는 내 tier_name. 바로 전 성공 응답보다 나중에 받은
+ *   값이라고 확신할 수 있을 때만 넘기고, 확신할 수 없으면(성공 응답 직후 아직 다시 받기
+ *   전처럼) undefined를 넘겨서 "모름"으로 취급하게 하세요 — 아니면 옛 값과 비교해서
+ *   "성공했는데 다시 보냄" 버그가 납니다.
+ * - storageReadFailed: 기록 저장소를 못 읽었으면(깨진 JSON 등) 무조건 false. */
+export function decideTierReport(args: {
+  prev: TierReportState | undefined;
+  lastFailed: TierReportAttempt | undefined;
+  next: TierReportPayload;
+  crewId: string;
+  currentMonth: string;
+  serverTierName: string | null | undefined;
+  storageReadFailed: boolean;
+}): boolean {
+  const { prev, lastFailed, next, crewId, currentMonth, serverTierName, storageReadFailed } = args;
+  if (storageReadFailed) return false;
+  if (sameAttempt(lastFailed, next, crewId, currentMonth)) return false;
+  const byPrev = shouldReportTier(prev, next, crewId, currentMonth);
+  const byServerMismatch = serverTierName !== undefined && serverTierName !== next.tier_name;
+  if (!byPrev && !byServerMismatch) return false;
+  if (next.tier_name === null) {
+    if (!prev) return false; // 이 기기에서 보고한 적 없으면(새 기기 등) 비우는 보고는 안 보냄
+    if (serverTierName === null) return false; // 서버에 이미 없으면 보낼 필요 없음
+  }
+  return true;
 }
 
 /** ?crewReport=1 주소 값 자체가 켜져 있는지만 봅니다 — 실제 서버에서는 이 값과 상관없이

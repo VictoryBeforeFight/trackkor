@@ -9,10 +9,10 @@ import {
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
 import {
-  clearTierReportState, crewBackendMode, crewErrorCode, crewGet, crewSetTier, ensureCrewDemoReady,
-  isAnonymousSession, isCrewFeatureOn, isDemoAuthState, loadTierReportState, saveTierReportState,
-  shouldAttemptTierReport, shouldReportTier, tierReportPayload, type CrewMember, type CrewState,
-  type TierReportState,
+  clearTierReportState, crewBackendMode, crewErrorCode, crewGet, crewSetTier, decideTierReport,
+  ensureCrewDemoReady, isAnonymousSession, isCrewFeatureOn, isDemoAuthState, loadTierReportState,
+  saveTierReportState, shouldAttemptTierReport, tierReportPayload, type CrewMember, type CrewState,
+  type TierReportAttempt, type TierReportState,
 } from "../lib/crewClient";
 import { isLoggedOut } from "../lib/screenStates";
 
@@ -188,6 +188,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [crewTabActive, setCrewTabActive] = useState(false);
   const crewReqRef = useRef(0);
   const crewUidRef = useRef(A.uid);
+  // crewLoad가 "몇 번째 조회 요청"으로 만들어졌는지 — 티어 보고 직후 서버 값을 비교할 때,
+  // 그 조회가 우리 보고보다 나중에 시작된 게 맞는지(=신선한지) 확인하는 데 씀(D1 재검수
+  // 피드백: 옛 crewLoad와 비교해서 "성공했는데 또 보냄"이 났던 문제).
+  const crewLoadGenRef = useRef(0);
   const reloadCrew = useCallback((forUid: string | undefined) => {
     if (!isCrewFeatureOn()) return;
     // 실제 서버에서는 로그인한 적 없으면(세션 없음) 조회 자체를 보내지 않고 바로 "크루
@@ -203,6 +207,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     crewGet(aRef.current).then(
       (c) => {
         if (crewReqRef.current !== myReq) return;
+        crewLoadGenRef.current = myReq;
         setCrewLoad({ k: "ok", crew: c, offline: false });
       },
       (e: unknown) => {
@@ -247,24 +252,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // 들어왔을 때 crew_id/값이 그대로라 "이미 보냈다"고 보고 다시 보고하지 않습니다
   // (D1 재검수 피드백 3번).
   const lastReportedRef = useRef<{ uid: string; state: TierReportState } | undefined>(undefined);
+  const lastFailedRef = useRef<{ uid: string; attempt: TierReportAttempt } | undefined>(undefined);
   useEffect(() => {
     if (crewLoad.k === "ok" && !crewLoad.crew) {
       lastReportedRef.current = undefined;
+      lastFailedRef.current = undefined;
       clearTierReportState();
     }
   }, [crewLoad]);
 
-  // 티어 보고(D1) — crewSetTier/shouldReportTier/tierReportPayload를 이 한 곳에서만 부릅니다.
-  // 연달아 여러 번 바뀌어도(기록을 여러 개 한꺼번에 지우는 등) 마지막 값 하나만 보고하도록
-  // 타이머로 모읍니다. shouldAttemptTierReport()가 꺼져 있으면(기본, 가짜 서버에서 ?crewReport
-  // 없을 때) 아무것도 안 함 — 검수용 가짜 시나리오의 티어 값을 덮어쓰지 않기 위해서입니다.
+  // 티어 보고(D1) — crewSetTier/tierReportPayload를 이 한 곳에서만 부릅니다. 실제로 보낼지는
+  // crew.ts의 decideTierReport(순수 함수) 하나로 결정합니다. 연달아 여러 번 바뀌어도(기록을
+  // 여러 개 한꺼번에 지우는 등) 마지막 값 하나만 보고하도록 타이머로 모읍니다.
+  // shouldAttemptTierReport()가 꺼져 있으면(기본, 가짜 서버에서 ?crewReport 없을 때) 아무것도
+  // 안 함 — 검수용 가짜 시나리오의 티어 값을 덮어쓰지 않기 위해서입니다.
   const reportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportInFlightRef = useRef(false);
   const crewLoadRef = useRef(crewLoad);
   crewLoadRef.current = crewLoad;
+  // 바로 전 보고(성공/실패)를 보낸 시점의 조회 요청 번호 — crewLoadGenRef가 이보다 커야
+  // (=우리 보고가 끝난 뒤에 "시작된" 조회여야) 그 조회의 내 tier_name을 믿고 비교합니다.
+  // 안 그러면 "방금 성공했는데, 아직 그 응답이 안 들어온 옛 crewLoad와 비교해서 또 보냄"
+  // 버그가 납니다(D1 재검수 피드백 — 핵심 원인).
+  const reportSettledAtReqRef = useRef(0);
   const scheduleTierReport = useCallback(() => {
     // 값이 디바운스(600ms) 안에 원래대로 돌아와도 앞서 예약한 보고가 나가지 않도록, 판단
-    // 전에 먼저 지웁니다(D1 재검수 피드백 6번).
+    // 전에 먼저 지웁니다(피드백 6번).
     if (reportTimerRef.current) {
       clearTimeout(reportTimerRef.current);
       reportTimerRef.current = null;
@@ -275,50 +288,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (load.k !== "ok" || !load.crew) return;
     const uidNow = aRef.current.uid;
     if (!uidNow) return;
-    if (storageReadFailedRef.current) return; // 기록을 못 읽었으면 보고하지 않음(피드백 5번)
     const crewId = load.crew.id;
     const payload = tierReportPayload(sRef.current.runs, sRef.current.tierGender, sRef.current.tierBirthYear);
     const month = kstMonth();
     const prev = (lastReportedRef.current && lastReportedRef.current.uid === uidNow)
       ? lastReportedRef.current.state
       : loadTierReportState(uidNow);
-    const serverTierName = load.crew.members.find((m) => m.is_me)?.tier_name ?? null;
-    // 저장이 막힌 브라우저에서 보고가 끝없이 반복되지 않도록, prev를 메모리에도 두고 비교
-    // 합니다(저장이 실패해도 메모리 값은 남아서 이번 세션 안에서는 같은 값을 또 보내지
-    // 않음, 피드백 2번). 서버가 보여주는 내 tier_name이 보낼 값과 다르면(기기가 바뀌는 등)
-    // prev가 같아 보여도 다시 보냅니다(피드백 3번).
-    const needsReport = shouldReportTier(prev, payload, crewId, month) || serverTierName !== payload.tier_name;
+    const lastFailed = (lastFailedRef.current && lastFailedRef.current.uid === uidNow)
+      ? lastFailedRef.current.attempt
+      : undefined;
+    // 바로 전 보고가 끝난(성공/실패) 뒤에 "시작된" 조회만 서버 값으로 믿습니다 — 아니면
+    // 모름(undefined)으로 둬서, decideTierReport가 prev와 lastFailed만으로 판단하게 합니다.
+    const serverFresh = crewLoadGenRef.current > reportSettledAtReqRef.current;
+    const serverTierName = serverFresh ? (load.crew.members.find((m) => m.is_me)?.tier_name ?? null) : undefined;
+    const needsReport = decideTierReport({
+      prev, lastFailed, next: payload, crewId, currentMonth: month,
+      serverTierName, storageReadFailed: storageReadFailedRef.current,
+    });
     if (!needsReport) return;
-    if (payload.tier_name === null) {
-      // 비우는 보고는 조심 — 이 기기에서 이 uid로 보고한 적이 없으면(메일 연결 뒤 새
-      // 휴대폰처럼, 기록이 아직 안 내려온 것일 수 있음) 보내지 않고, 서버에 이미 티어가
-      // 없으면 보낼 필요가 없습니다(피드백 4번).
-      if (!prev) return;
-      if (serverTierName === null) return;
-    }
     reportTimerRef.current = setTimeout(() => {
       reportTimerRef.current = null;
       reportInFlightRef.current = true;
       crewSetTier(aRef.current, crewId, payload.tier_name, payload.tier_until).then(
         () => {
+          reportSettledAtReqRef.current = crewReqRef.current;
           const nextState: TierReportState = { crew_id: crewId, tier_name: payload.tier_name, tier_until: payload.tier_until, reportedMonth: month };
           lastReportedRef.current = { uid: uidNow, state: nextState };
+          lastFailedRef.current = undefined;
           saveTierReportState(uidNow, nextState);
-          reloadCrewRef.current(uidNow);
+          reloadCrewRef.current(uidNow); // 신선한 crew_get을 받아 둬야 다음 판단이 정확함
         },
         (e: unknown) => {
-          // 실패하면 그냥 둡니다(다음 앱 실행이나 재연결 때 다시 시도) — 단, 이미 이 크루의
-          // 멤버가 아니게 됐으면(나가거나 내보내진 뒤) 남은 보고 상태를 지우고 크루를 다시 받음.
+          reportSettledAtReqRef.current = crewReqRef.current;
+          // 실패하면 "실패한 값"을 기억해 두고, 같은 값은 다시 보내지 않습니다(피드백 1번
+          // 재검수 — 서버가 계속 아파도 모든 사용자가 계속 두드리면 안 됨). 앱을 새로
+          // 열거나(메모리라 자동으로 비워짐), 인터넷이 다시 연결되거나, 값이 바뀌면만
+          // 다시 시도됩니다. 단, 이미 이 크루의 멤버가 아니게 됐으면(나가거나 내보내진
+          // 뒤) 남은 보고/실패 상태를 지우고 크루를 다시 받음.
           const code = crewErrorCode(e);
           if (code === "not_a_member" || code === "crew_not_found") {
             lastReportedRef.current = undefined;
+            lastFailedRef.current = undefined;
             clearTierReportState();
             reloadCrewRef.current(uidNow);
+          } else {
+            lastFailedRef.current = {
+              uid: uidNow,
+              attempt: { crew_id: crewId, tier_name: payload.tier_name, tier_until: payload.tier_until, reportedMonth: month },
+            };
           }
         },
       ).finally(() => {
         reportInFlightRef.current = false;
-        scheduleTierReport(); // 끝나면 최신 값으로 다시 판단(피드백 6번)
+        scheduleTierReport(); // 끝나면 최신 값으로 다시 판단(보내는 동안 값이 바뀐 경우를 위해)
       });
     }, 600);
   }, []);
@@ -445,6 +467,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     function onOnline() {
       setOnline(true);
       if (hashRef.current === "best") afterRankRef.current();
+      // 재연결되면 실패 기억을 지워서, 서버가 다시 멀쩡해졌을 때 같은 값이라도 다시
+      // 시도하게 합니다(D1 재검수 피드백 — "값이 바뀔 때만 재시도" 규칙의 예외).
+      lastFailedRef.current = undefined;
       reloadCrewRef.current(crewUidRef.current);
     }
     function onOffline() { setOnline(false); }

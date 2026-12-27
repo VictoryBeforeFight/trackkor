@@ -24,6 +24,7 @@ import {
   crewRename as realCrewRename,
   crewSetTier as realCrewSetTier,
   clearTierReportState,
+  decideTierReport,
   getCrewDemoFault,
   getCrewDemoNick,
   getCrewDemoScenario,
@@ -45,6 +46,7 @@ import {
   type CrewTransportCode,
   type KnownCrewErrorCode,
   type SignInAnonymouslyResult,
+  type TierReportAttempt,
   type TierReportPayload,
   type TierReportState,
 } from "./crew";
@@ -192,6 +194,7 @@ export {
   crewErrorCode,
   crewNameError,
   crewNicknameError,
+  decideTierReport,
   isAnonymousSession,
   isCrewFeatureOn,
   isTierReportOn,
@@ -212,6 +215,7 @@ export type {
   CrewTransportCode,
   KnownCrewErrorCode,
   SignInAnonymouslyResult,
+  TierReportAttempt,
   TierReportPayload,
   TierReportState,
 };

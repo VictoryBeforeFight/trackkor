@@ -76,7 +76,7 @@ function toState(store: FakeStore | null): CrewState | null {
  * 성공하고 만들기·참여만 실패하는 상태"를 주소만으로 열어볼 수 있어야 함). */
 export type CrewFakeFault =
   | "offline" | "rate_limited" | "server" | "slow" | "offline_after_first"
-  | "join_rate_limited" | "join_server" | null;
+  | "join_rate_limited" | "join_server" | "report_server" | null;
 let fault: CrewFakeFault = null;
 // offline_after_first("처음 한 번은 받고 그다음부터 끊김")를 세려고 fault를 설정한 뒤로 몇 번
 // 불렸는지 셉니다 — "마지막으로 받은 크루 정보" 띠(받아 둔 데이터는 있는데 지금은 오프라인)를
@@ -337,6 +337,16 @@ export function crewFakeSetTier(
   tierName: string | null,
   tierUntil: string | null,
 ): Promise<void> {
+  // 티어 보고가 실제로 몇 번 불렸는지 — "서버가 계속 아파도 반복해서 두드리지 않는지"를
+  // e2e에서 셀 수 있게 window에 둡니다(AddForm.tsx의 __CAPTURE_STALL_MS__와 같은 패턴).
+  if (typeof window !== "undefined") {
+    (window as any).__CREW_FAKE_SET_TIER_CALLS__ = ((window as any).__CREW_FAKE_SET_TIER_CALLS__ || 0) + 1;
+  }
+  // report_server — 티어 보고(crewSetTier)만 계속 실패하고 조회(crewGet) 등 나머지는
+  // 정상입니다. "서버가 보고만 아플 때 보고가 계속 반복되지 않는지"를 다른 동작(조회
+  // 실패로 인한 오프라인 띠 등)과 섞이지 않게 따로 확인하기 위한 고장입니다
+  // (D1 재검수 피드백).
+  if (fault === "report_server") return withFault(() => fakeError("server"));
   return withFault(() => {
     const me = myStore?.members.find((m) => m.is_me);
     if (!me) return fakeError("not_a_member");

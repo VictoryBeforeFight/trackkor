@@ -9,6 +9,7 @@ import {
   crewGet,
   crewPreview,
   crewRename,
+  decideTierReport,
   getCrewDemoFault,
   getCrewDemoNick,
   getCrewDemoScenario,
@@ -20,6 +21,8 @@ import {
   shouldReportTier,
   signInAnonymously,
   tierReportPayload,
+  type TierReportAttempt,
+  type TierReportState,
 } from "./crew";
 import type { Run } from "./tier";
 
@@ -147,6 +150,62 @@ describe("shouldReportTier", () => {
     const prevNull = { crew_id: crewId, tier_name: null, tier_until: null, reportedMonth: "2026-12" };
     expect(shouldReportTier(prevNull, { tier_name: null, tier_until: null }, crewId, "2026-12")).toBe(false);
     expect(shouldReportTier(sameMonthPrev, { tier_name: null, tier_until: null }, crewId, "2026-12")).toBe(true);
+  });
+});
+
+describe("decideTierReport — 실제로 보낼지 최종 결정(D1 재검수 피드백: 반복 보고 버그)", () => {
+  const crewId = "crew-1";
+  const month = "2026-12";
+  const next = { tier_name: "골드 2", tier_until: "2027-01-01" };
+  const prevSame: TierReportState = { crew_id: crewId, tier_name: "골드 2", tier_until: "2027-01-01", reportedMonth: month };
+  const base = {
+    prev: undefined as TierReportState | undefined,
+    lastFailed: undefined as TierReportAttempt | undefined,
+    next,
+    crewId,
+    currentMonth: month,
+    serverTierName: undefined as string | null | undefined,
+    storageReadFailed: false,
+  };
+
+  it("성공 뒤 서버 값이 옛 값(모름)이면 다시 안 보냄 — 바로 이 버그가 났던 경우", () => {
+    // prev가 이미 next와 일치(막 성공) + serverTierName은 "모름"(undefined, 아직 안
+    // 믿을 수 있는 crew_get 응답을 못 받음) → 다시 보내면 안 됨.
+    expect(decideTierReport({ ...base, prev: prevSame, serverTierName: undefined })).toBe(false);
+  });
+  it("성공 뒤 신선한 crew_get으로 서버 값이 확인되면(같음) 안 보냄", () => {
+    expect(decideTierReport({ ...base, prev: prevSame, serverTierName: "골드 2" })).toBe(false);
+  });
+  it("prev는 같아 보여도 신선한 서버 값이 다르면(기기가 바뀌는 등) 다시 보냄", () => {
+    expect(decideTierReport({ ...base, prev: prevSame, serverTierName: "실버 1" })).toBe(true);
+  });
+  it("실패 뒤 같은 값이면 다시 안 보냄(서버가 계속 아파도 계속 두드리지 않음)", () => {
+    const lastFailed: TierReportAttempt = { crew_id: crewId, tier_name: next.tier_name, tier_until: next.tier_until, reportedMonth: month };
+    expect(decideTierReport({ ...base, lastFailed })).toBe(false);
+  });
+  it("실패 뒤 다른 값이면(기록이 바뀜) 다시 보냄", () => {
+    const lastFailed: TierReportAttempt = { crew_id: crewId, tier_name: "실버 1", tier_until: "2027-01-01", reportedMonth: month };
+    expect(decideTierReport({ ...base, lastFailed })).toBe(true);
+  });
+  it("재연결(lastFailed가 비워짐)이면 같은 값이어도 다시 보냄", () => {
+    expect(decideTierReport({ ...base, lastFailed: undefined })).toBe(true);
+  });
+  it("재가입(crew_get이 null이었다가 다시 생겨 prev가 비워짐)이면 같은 크루·같은 값이어도 다시 보냄", () => {
+    expect(decideTierReport({ ...base, prev: undefined, lastFailed: undefined })).toBe(true);
+  });
+  it("새 기기의 빈 기록(prev 없음, tier_name=null)은 비우는 보고를 보내지 않음", () => {
+    expect(decideTierReport({ ...base, prev: undefined, next: { tier_name: null, tier_until: null } })).toBe(false);
+  });
+  it("이 기기에서 보고한 적 있고(prev 있음) 서버에 이미 티어가 없으면(신선) 비우는 보고를 또 보내지 않음", () => {
+    const prevHadTier: TierReportState = { crew_id: crewId, tier_name: "골드 2", tier_until: "2027-01-01", reportedMonth: month };
+    expect(decideTierReport({ ...base, prev: prevHadTier, next: { tier_name: null, tier_until: null }, serverTierName: null })).toBe(false);
+  });
+  it("이 기기에서 보고한 적 있고 서버 값을 모르면(undefined), 비워서라도 보냄", () => {
+    const prevHadTier: TierReportState = { crew_id: crewId, tier_name: "골드 2", tier_until: "2027-01-01", reportedMonth: month };
+    expect(decideTierReport({ ...base, prev: prevHadTier, next: { tier_name: null, tier_until: null }, serverTierName: undefined })).toBe(true);
+  });
+  it("저장소를 못 읽었으면(storageReadFailed) 뭐든 안 보냄", () => {
+    expect(decideTierReport({ ...base, storageReadFailed: true })).toBe(false);
   });
 });
 
