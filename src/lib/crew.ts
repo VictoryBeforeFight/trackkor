@@ -47,7 +47,10 @@ export function getCrewDemoScenario(): string | null {
  * 가짜 서버에서 흉내내기 위한 설정. 역시 track_crew_on이 켜져 있을 때만 동작합니다.
  * offline_after_first는 "처음 한 번은 받고 그다음부터 끊김" — "마지막으로 받은 크루 정보"
  * 띠(받아 둔 데이터 + 지금은 오프라인)를 검수용으로 재현하기 위한 값입니다. */
-export const CREW_DEMO_FAULTS = ["offline", "rate_limited", "server", "slow", "offline_after_first"] as const;
+export const CREW_DEMO_FAULTS = [
+  "offline", "rate_limited", "server", "slow", "offline_after_first",
+  "join_rate_limited", "join_server",
+] as const;
 export type CrewDemoFault = (typeof CREW_DEMO_FAULTS)[number] | null;
 export function getCrewDemoFault(): CrewDemoFault {
   if (!isCrewFeatureOn()) return null;

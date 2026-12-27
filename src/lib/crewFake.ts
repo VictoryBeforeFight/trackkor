@@ -13,7 +13,10 @@
  * "이미 다른 크루에 있는데 다른 초대 링크를 여는" 경우처럼, 내 크루와 초대받은 크루가
  * 서로 다른 상황을 흉내낼 수 있습니다. 가입에 성공하면 otherStore가 myStore가 됩니다. */
 import type { AuthState } from "./storage";
-import { CREW_ERROR_CODES, crewNameError, crewNicknameError, type CrewMember, type CrewPreview, type CrewState } from "./crew";
+import {
+  crewNameError, crewNicknameError,
+  type CrewErrorCode, type CrewMember, type CrewPreview, type CrewState,
+} from "./crew";
 
 /* ---------- 상태 ---------- */
 interface FakeStore {
@@ -29,7 +32,14 @@ function newId(prefix: string): string {
   seq += 1;
   return `${prefix}-${seq}`;
 }
-function fakeError(code: (typeof CREW_ERROR_CODES)[number]): Promise<never> {
+/** 초대 토큰은 실제 서버의 invite_token(uuid 컬럼)과 같은 모양으로 — 검수 피드백: 화면이
+ * "uuid 모양이 아니면 아예 묻지 않고 쓸 수 없는 링크로 보낸다"는 검사를 하므로, 가짜 서버가
+ * "token-1004" 같은 모양을 주면 그 화면 자체가 깨져 보입니다. */
+function newInviteToken(): string {
+  seq += 1;
+  return `00000000-0000-4000-8000-${seq.toString(16).padStart(12, "0")}`;
+}
+function fakeError(code: CrewErrorCode): Promise<never> {
   return Promise.reject(new Error(code));
 }
 // 이름·닉네임 규칙은 crew.ts의 crewNameError/crewNicknameError와 같은 함수를 씁니다 —
@@ -60,8 +70,13 @@ function toState(store: FakeStore | null): CrewState | null {
   };
 }
 
-/* ---------- 연결 문제 흉내(?crewFault=offline|rate_limited|server|slow|offline_after_first) */
-export type CrewFakeFault = "offline" | "rate_limited" | "server" | "slow" | "offline_after_first" | null;
+/* ---------- 연결 문제 흉내(?crewFault=offline|rate_limited|server|slow|offline_after_first|
+ * join_rate_limited|join_server) — 뒤의 두 개는 미리보기(crewFakePreview)는 그대로 성공하고
+ * 만들기·참여(crewFakeCreate/crewFakeJoin)만 그 코드로 실패하게 합니다(검수 피드백: "미리보기는
+ * 성공하고 만들기·참여만 실패하는 상태"를 주소만으로 열어볼 수 있어야 함). */
+export type CrewFakeFault =
+  | "offline" | "rate_limited" | "server" | "slow" | "offline_after_first"
+  | "join_rate_limited" | "join_server" | null;
 let fault: CrewFakeFault = null;
 // offline_after_first("처음 한 번은 받고 그다음부터 끊김")를 세려고 fault를 설정한 뒤로 몇 번
 // 불렸는지 셉니다 — "마지막으로 받은 크루 정보" 띠(받아 둔 데이터는 있는데 지금은 오프라인)를
@@ -257,6 +272,8 @@ export function crewFakeCreate(
   nickname: string,
 ): Promise<{ id: string; name: string; invite_token: string }> {
   return withFault(() => {
+    if (fault === "join_rate_limited") return fakeError("rate_limited");
+    if (fault === "join_server") return fakeError("server");
     if (hasMe()) return fakeError("already_in_crew");
     const bad = nameOk(name);
     if (bad) return fakeError(bad as any);
@@ -268,7 +285,7 @@ export function crewFakeCreate(
       if (nick === CREW_FAKE_TAKEN_NICKNAME) return fakeError("nickname_taken");
     }
     const id = newId("crew");
-    const invite_token = newId("token");
+    const invite_token = newInviteToken();
     myStore = { id, name: name.trim(), invite_token, members: [member("me", nick, { is_me: true, is_leader: true })] };
     return Promise.resolve({ id, name: myStore.name, invite_token });
   });
@@ -276,6 +293,8 @@ export function crewFakeCreate(
 /** otherStore(또는 내 크루의 옛 링크) 등 어떤 토큰이든 실제로 가입을 시도합니다. */
 export function crewFakeJoin(A: AuthState, inviteToken: string, nickname: string): Promise<{ id: string; name: string }> {
   return withFault(() => {
+    if (fault === "join_rate_limited") return fakeError("rate_limited");
+    if (fault === "join_server") return fakeError("server");
     if (hasMe()) return fakeError("already_in_crew");
     const target = storeByToken(inviteToken);
     if (!target) return fakeError("invite_invalid");
@@ -305,7 +324,7 @@ export function crewFakeRename(_A: AuthState, _crewId: string, name: string): Pr
 export function crewFakeRegenerateInvite(_A: AuthState, _crewId: string): Promise<string> {
   return withFault(() => {
     if (!myStore) return fakeError("crew_not_found");
-    myStore.invite_token = newId("token");
+    myStore.invite_token = newInviteToken();
     return Promise.resolve(myStore.invite_token);
   });
 }
@@ -340,7 +359,7 @@ export function crewFakeKick(_A: AuthState, _crewId: string, memberId: string): 
     if (idx < 0) return fakeError("not_a_member");
     if (myStore.members[idx].is_me) return fakeError("cannot_kick_self");
     myStore.members.splice(idx, 1);
-    myStore.invite_token = newId("token");
+    myStore.invite_token = newInviteToken();
     return Promise.resolve(myStore.invite_token);
   });
 }
