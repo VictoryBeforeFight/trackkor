@@ -570,11 +570,15 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
   color:var(--fg);border-radius:12px}
 .crewtodo{background:var(--surface);border-radius:18px;padding:14px 16px}
 .crewtodo>*+*{margin-top:10px}
+/* 간격은 전부 위 >*+*가 맡습니다 — 여기서 margin-top까지 0으로 또 덮으면(검수 피드백:
+ * margin:0이 더 구체적인 선택자라 >*+*의 10px을 이겨서 0~1px로 보였음) 안 되므로
+ * margin-bottom만 지웁니다. */
 .crewtodo .t{font-size:15px;font-weight:700;margin:0}
-.crewtodo .d{font-size:14px;color:var(--muted);margin:0}
-.crewtodo .fine{font-size:13px;color:var(--muted);margin:0}
+.crewtodo .d{font-size:14px;color:var(--muted);margin-bottom:0}
+.crewtodo .fine{font-size:13px;color:var(--muted);margin-bottom:0}
 .crewbtnrow{display:flex;gap:10px}
 .crewbtnrow .btn{flex:1;min-height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
+.tierdistsec .fine{font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 0}
 .tierdist{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 4px}
 .tierdist .cell{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
 .tierdist .cell img{width:46px;height:46px;object-fit:contain}
@@ -598,7 +602,7 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
   .crewrow.notier img{filter:brightness(0);opacity:.13}
 }
 .crewrow .nick{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:700}
-.crewrow .nick .me{display:inline-block;margin-left:6px;font-size:13px;font-weight:700;background:var(--surface-2);
+.crewrow .nick .me{display:inline-block;margin-left:6px;font-size:13px;font-weight:700;font-style:normal;background:var(--surface-2);
   border-radius:6px;padding:2px 6px;vertical-align:1px}
 .crewrow .t{flex:none;font-size:15px;font-weight:700}
 .crewrow .t.mut{font-size:14px;font-weight:600;color:var(--muted)}
@@ -610,11 +614,13 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 /* 크루 메뉴·내보내기 목록 시트(§7) */
 .crewmenu{display:flex;flex-direction:column}
+/* 버튼 기본 여백(브라우저마다 다름, 보통 좌우 6px 안팎)을 지워야 제목·설명과 왼쪽이
+ * 맞습니다(검수 피드백: 줄이 6px 들어가 보였음). */
 .crewmenu button{min-height:54px;display:flex;align-items:center;font-size:16px;font-weight:700;
-  border-top:1px solid var(--line);text-align:left}
+  border-top:1px solid var(--line);text-align:left;padding:0;width:100%}
 .crewmenu>:first-child{border-top:none}
 .crewmenu .item{border-top:1px solid var(--line)}
-.crewmenu .item button{border-top:none;min-height:40px}
+.crewmenu .item button{border-top:none;min-height:44px}
 .crewmenu .item .fine{color:var(--muted);font-size:13px;margin:0 0 10px}
 .crewmenu button.err{color:var(--err)}
 .crewkicklist .row{display:flex;align-items:center;justify-content:space-between;min-height:54px;
