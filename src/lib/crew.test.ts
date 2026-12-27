@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CREW_FEATURE_KEY,
   CREW_SERVER_READY,
+  clearTierReportState,
   codePointLength,
   crewCreate,
   crewErrorCode,
@@ -13,6 +14,9 @@ import {
   getCrewDemoScenario,
   isAnonymousSession,
   isCrewFeatureOn,
+  isTierReportOn,
+  loadTierReportState,
+  saveTierReportState,
   shouldReportTier,
   signInAnonymously,
   tierReportPayload,
@@ -143,6 +147,49 @@ describe("shouldReportTier", () => {
     const prevNull = { crew_id: crewId, tier_name: null, tier_until: null, reportedMonth: "2026-12" };
     expect(shouldReportTier(prevNull, { tier_name: null, tier_until: null }, crewId, "2026-12")).toBe(false);
     expect(shouldReportTier(sameMonthPrev, { tier_name: null, tier_until: null }, crewId, "2026-12")).toBe(true);
+  });
+});
+
+describe("isTierReportOn", () => {
+  const realLocation = (globalThis as any).location;
+  afterEach(() => {
+    (globalThis as any).location = realLocation;
+    localStorage.clear();
+  });
+  it("기본은 꺼짐(크루 기능이 켜져 있고 주소에 있어도)", () => {
+    (globalThis as any).location = { search: "?crewReport=1" };
+    expect(isTierReportOn()).toBe(false);
+  });
+  it("크루 기능이 켜져 있어도 ?crewReport=1이 없으면 꺼짐", () => {
+    localStorage.setItem(CREW_FEATURE_KEY, "1");
+    (globalThis as any).location = { search: "" };
+    expect(isTierReportOn()).toBe(false);
+  });
+  it("크루 기능이 켜져 있고 ?crewReport=1이면 켜짐", () => {
+    localStorage.setItem(CREW_FEATURE_KEY, "1");
+    (globalThis as any).location = { search: "?crewReport=1" };
+    expect(isTierReportOn()).toBe(true);
+  });
+});
+
+describe("티어 보고 상태 저장(uid별)", () => {
+  afterEach(() => localStorage.clear());
+  it("저장한 적 없으면 undefined", () => {
+    expect(loadTierReportState("u1")).toBeUndefined();
+  });
+  it("저장한 걸 같은 uid로 읽으면 그대로", () => {
+    const state = { crew_id: "c1", tier_name: "골드 2", tier_until: "2027-01-01", reportedMonth: "2026-12" };
+    saveTierReportState("u1", state);
+    expect(loadTierReportState("u1")).toEqual(state);
+  });
+  it("다른 uid로 읽으면 undefined(계정이 바뀐 것)", () => {
+    saveTierReportState("u1", { crew_id: "c1", tier_name: "골드 2", tier_until: "2027-01-01", reportedMonth: "2026-12" });
+    expect(loadTierReportState("u2")).toBeUndefined();
+  });
+  it("지우면 undefined(크루를 나간 경우)", () => {
+    saveTierReportState("u1", { crew_id: "c1", tier_name: "골드 2", tier_until: "2027-01-01", reportedMonth: "2026-12" });
+    clearTierReportState();
+    expect(loadTierReportState("u1")).toBeUndefined();
   });
 });
 

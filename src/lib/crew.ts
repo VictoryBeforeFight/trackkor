@@ -339,3 +339,50 @@ export function shouldReportTier(
   if (prev.reportedMonth !== currentMonth) return true;
   return false;
 }
+
+/** ?crewReport=1일 때만 실제로 보고합니다(D1) — 기본은 꺼둬서 검수용 가짜 시나리오의 티어
+ * 값이 실제 보고 로직 때문에 덮이지 않게 합니다. track_crew_on이 꺼져 있으면(크루 기능
+ * 자체가 없음) 항상 false. */
+export function isTierReportOn(): boolean {
+  if (!isCrewFeatureOn()) return false;
+  try {
+    if (typeof location === "undefined") return false;
+    return new URLSearchParams(location.search).get("crewReport") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** 마지막으로 보고에 성공한 상태 — uid별로 하나만 저장합니다(성공했을 때만 씀). 로그인한
+ * 사람이 바뀌면 이전 uid로 저장된 값은 그냥 안 읽히고(아래 load가 uid를 비교), 다음 보고
+ * 때 그 값으로 덮어써집니다 — 가짜 상태가 새 사람에게 영향을 주는 일은 없습니다. */
+export const CREW_REPORT_KEY = "track_crew_report_v1";
+interface StoredTierReport {
+  uid: string;
+  state: TierReportState;
+}
+export function loadTierReportState(uid: string): TierReportState | undefined {
+  try {
+    const raw = localStorage.getItem(CREW_REPORT_KEY);
+    if (!raw) return undefined;
+    const parsed: StoredTierReport = JSON.parse(raw);
+    return parsed.uid === uid ? parsed.state : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function saveTierReportState(uid: string, state: TierReportState): void {
+  try {
+    localStorage.setItem(CREW_REPORT_KEY, JSON.stringify({ uid, state }));
+  } catch {
+    /* ignore */
+  }
+}
+/** 크루에서 나가거나(not_a_member/crew_not_found) 쓰지 않을 때 지웁니다. */
+export function clearTierReportState(): void {
+  try {
+    localStorage.removeItem(CREW_REPORT_KEY);
+  } catch {
+    /* ignore */
+  }
+}

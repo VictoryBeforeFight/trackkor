@@ -2,13 +2,17 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppStorage, AuthState, Race, loadAuth, loadStorage, saveAuth, saveStorage, seed as seedStorage } from "../lib/storage";
 import { Run, computeTier, gradeRank } from "../lib/tier";
 import { allSeasonsWithRuns, seasonFinaleDue, type Season } from "../lib/season";
-import { todayISO } from "../lib/date";
+import { kstMonth, todayISO } from "../lib/date";
 import {
   BoardRow, Course, DEFAULT_COURSE_SLUG, SB_ON, loadBoard as sbLoadBoard, loadCourse as sbLoadCourse,
   loadCourses as sbLoadCourses, loadMe as sbLoadMe, consumeHash, signOut as sbSignOut, registerAuthPersist,
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
-import { ensureCrewDemoReady, isAnonymousSession, isDemoAuthState, type CrewMember, type CrewState } from "../lib/crewClient";
+import {
+  clearTierReportState, crewErrorCode, crewGet, crewSetTier, ensureCrewDemoReady, isAnonymousSession,
+  isCrewFeatureOn, isDemoAuthState, isTierReportOn, loadTierReportState, saveTierReportState, shouldReportTier,
+  tierReportPayload, type CrewMember, type CrewState,
+} from "../lib/crewClient";
 import { isLoggedOut } from "../lib/screenStates";
 
 /** 가짜(검수용) 익명 세션은 진짜 로그인 저장 자리(track_auth_v1)에 저장하면 안 됩니다 —
@@ -48,6 +52,14 @@ export type SheetState =
   | { type: "crewKickConfirm"; crew: CrewState; member: CrewMember }
   | null;
 
+export type CrewLoad = { k: "loading" } | { k: "ok"; crew: CrewState | null; offline: boolean } | { k: "error"; offline: boolean };
+
+// 크루 상태를 바꿀 수 있는 시트들 — 이 중 하나가 닫히면 크루 정보를 다시 받습니다(이름 변경,
+// 삭제, 나가기, 내보내기, 링크 다시 만들기 모두 여기서 나옵니다). D1에서 Best.tsx가 아니라
+// 여기(AppContext)에서 보는 이유: 크루 탭을 안 열어도 티어가 보고돼야 해서 크루 상태 자체를
+// 여기로 올렸기 때문입니다.
+const CREW_MUTATING_SHEETS = new Set(["crewCreate", "crewMenu", "crewRename", "crewConfirm", "crewKickConfirm"]);
+
 export interface PromoteState {
   tier: NonNullable<ReturnType<typeof computeTier>>;
   isFirst: boolean;
@@ -64,6 +76,10 @@ interface Ctx {
   online: boolean;
   reconnected: boolean;
   hash: string;
+  crewLoad: CrewLoad;
+  reloadCrew: (forUid: string | undefined) => void;
+  crewTabActive: boolean;
+  setCrewTabActive: (active: boolean) => void;
   sheet: SheetState;
   promote: PromoteState | null;
   seasonFinale: Season | null;
@@ -160,6 +176,95 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, []);
+
+  // 크루 상태(D1에서 Best.tsx로부터 여기로 올림) — 크루 탭을 안 열어도(홈/기록 탭에 있어도)
+  // 기록이 바뀌면 티어가 보고돼야 하므로, 크루를 조회하는 코드 자체가 여기 있어야 합니다.
+  const [crewLoad, setCrewLoad] = useState<CrewLoad>({ k: "loading" });
+  // 크루 탭이 실제로(코스 탭이 아니라) 열려 있는지 — 푸터 문구를 그때만 바꾸는 데 씀.
+  const [crewTabActive, setCrewTabActive] = useState(false);
+  const crewReqRef = useRef(0);
+  const crewUidRef = useRef(A.uid);
+  const reloadCrew = useCallback((forUid: string | undefined) => {
+    if (!isCrewFeatureOn()) return;
+    const myReq = ++crewReqRef.current;
+    setCrewLoad((prev) => (prev.k === "ok" ? prev : { k: "loading" }));
+    crewGet(aRef.current).then(
+      (c) => {
+        if (crewReqRef.current !== myReq) return;
+        setCrewLoad({ k: "ok", crew: c, offline: false });
+      },
+      (e: unknown) => {
+        if (crewReqRef.current !== myReq) return;
+        const offline = crewErrorCode(e) === "offline";
+        setCrewLoad((prev) => (prev.k === "ok" && crewUidRef.current === forUid ? { ...prev, offline } : { k: "error", offline }));
+      },
+    );
+  }, []);
+  const reloadCrewRef = useRef(reloadCrew);
+  reloadCrewRef.current = reloadCrew;
+
+  // 앱을 처음 열 때 한 번(크루 기능이 켜져 있을 때만) — 크루 탭을 열지 않아도 티어 보고가
+  // 되려면 여기서 한 번 받아 둬야 합니다(D1).
+  useEffect(() => {
+    reloadCrew(aRef.current.uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 로그인한 사람(uid)이 바뀐 때만 다시 받습니다(토큰만 갱신돼도 uid는 그대로라 너무 자주
+  // 다시 받지 않게).
+  useEffect(() => {
+    const prevUid = crewUidRef.current;
+    crewUidRef.current = A.uid;
+    if (prevUid === A.uid) return;
+    setCrewLoad({ k: "loading" });
+    reloadCrew(A.uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [A.uid]);
+
+  // 크루를 바꾸는 시트(이름 변경·삭제·나가기·내보내기·링크 다시 만들기·만들기)가 닫히면
+  // 다시 받습니다.
+  const prevCrewSheetTypeRef = useRef(sheet?.type);
+  useEffect(() => {
+    const wasMutatingSheet = !!prevCrewSheetTypeRef.current && CREW_MUTATING_SHEETS.has(prevCrewSheetTypeRef.current);
+    prevCrewSheetTypeRef.current = sheet?.type;
+    if (wasMutatingSheet && !sheet) reloadCrew(crewUidRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet]);
+
+  // 티어 보고(D1) — crewSetTier/shouldReportTier/tierReportPayload를 이 한 곳에서만 부릅니다.
+  // 연달아 여러 번 바뀌어도(기록을 여러 개 한꺼번에 지우는 등) 마지막 값 하나만 보고하도록
+  // 타이머로 모읍니다. ?crewReport=1이 없으면(기본) 아무것도 안 함 — 검수용 가짜 시나리오의
+  // 티어 값을 덮어쓰지 않기 위해서입니다.
+  const reportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!isTierReportOn()) return;
+    if (crewLoad.k !== "ok" || !crewLoad.crew) return;
+    const uidNow = aRef.current.uid;
+    if (!uidNow) return;
+    const crewId = crewLoad.crew.id;
+    const payload = tierReportPayload(S.runs, S.tierGender, S.tierBirthYear);
+    const month = kstMonth();
+    const prev = loadTierReportState(uidNow);
+    if (!shouldReportTier(prev, payload, crewId, month)) return;
+    if (reportTimerRef.current) clearTimeout(reportTimerRef.current);
+    reportTimerRef.current = setTimeout(() => {
+      crewSetTier(aRef.current, crewId, payload.tier_name, payload.tier_until).then(
+        () => {
+          saveTierReportState(uidNow, { crew_id: crewId, tier_name: payload.tier_name, tier_until: payload.tier_until, reportedMonth: month });
+          reloadCrewRef.current(uidNow);
+        },
+        (e: unknown) => {
+          // 실패하면 그냥 둡니다(다음 앱 실행이나 재연결 때 다시 시도) — 단, 이미 이 크루의
+          // 멤버가 아니게 됐으면(나가거나 내보내진 뒤) 남은 보고 상태를 지우고 크루를 다시 받음.
+          const code = crewErrorCode(e);
+          if (code === "not_a_member" || code === "crew_not_found") {
+            clearTierReportState();
+            reloadCrewRef.current(uidNow);
+          }
+        },
+      );
+    }, 600);
+  }, [crewLoad, S.runs, S.tierGender, S.tierBirthYear]);
 
   // ensureToken이 백그라운드에서 갱신한 세션(새 access/refresh 토큰)을 바로 저장/반영 —
   // 이게 없으면 submitRecord/createProfile/crew RPC가 갱신해 받은 새 토큰이 메모리에서만
@@ -265,9 +370,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [seasonCheckPending, promote, sheet]);
 
-  // 온라인/오프라인 — 끊겼다가 돌아오면 afterRank를 다시 불러서 boardError를 자연히 풀리게 함
+  // 온라인/오프라인 — 끊겼다가 돌아오면 afterRank와 크루 정보를 다시 받아서 오프라인 띠가
+  // 자연히 풀리게 함(크루 쪽은 탭을 보고 있지 않아도 다시 받습니다 — 검수 피드백: 띠는
+  // 탭을 안 봐도 online 자체로 뜨므로, 다시 연결됐을 때도 탭과 상관없이 갱신돼야 함).
   useEffect(() => {
-    function onOnline() { setOnline(true); if (hashRef.current === "best") afterRankRef.current(); }
+    function onOnline() {
+      setOnline(true);
+      if (hashRef.current === "best") afterRankRef.current();
+      reloadCrewRef.current(crewUidRef.current);
+    }
     function onOffline() { setOnline(false); }
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -449,12 +560,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
-      S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale,
+      S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, crewLoad, reloadCrew, crewTabActive, setCrewTabActive, sheet, promote, seasonFinale,
       courseSlug, coName, coKm,
       mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale,
       afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
+    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, crewLoad, reloadCrew, crewTabActive, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, setSheetBusy, toast, showToast, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

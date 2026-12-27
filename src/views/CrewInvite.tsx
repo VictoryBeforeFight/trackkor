@@ -69,7 +69,7 @@ type Phase =
 /** SPEC v1.4 §4/§5/§8 — 초대받은 사람 화면. 전체 화면, 아래 메뉴 없음(Shell이 라우팅만 하고
  * 헤더·탭바는 그리지 않습니다 — App.tsx 참고). */
 export default function CrewInvite({ token }: { token: string }) {
-  const { A, mutateA, online } = useApp();
+  const { A, mutateA, online, reloadCrew } = useApp();
   const [phase, setPhase] = useState<Phase>({ k: "loading" });
   const [nick, setNick] = useState("");
   const [composing, setComposing] = useState(false);
@@ -120,6 +120,9 @@ export default function CrewInvite({ token }: { token: string }) {
         // A(또는 r.A)를 그대로 덮어쓰면 그 갱신을 되돌려서 이미 써버린 refresh 토큰이 저장되고
         // 다음에 앱을 열 때 세션이 끊깁니다(검수 피드백 — 만들기 시트와 같은 이유).
         if (!existingNick) mutateA((cur) => ({ ...cur, nick: nick.trim() }));
+        // 크루 상태(D1에서 AppContext로 올림)는 가입 시트가 아니라 이 화면이 닫히는 거라
+        // CREW_MUTATING_SHEETS로 자동으로 다시 안 받아져서, 여기서 직접 다시 받습니다.
+        reloadCrew(authedA.uid);
         location.hash = "best";
       })
       .catch((e: unknown) => {

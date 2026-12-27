@@ -2,7 +2,7 @@ import { fmtTime } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
 import { decideRankBanner, isLoggedOut } from "../lib/screenStates";
 import { computeTier, TIER_ART } from "../lib/tier";
-import { crewErrorCode, crewGet, isAnonymousSession, isCrewFeatureOn, type CrewState } from "../lib/crewClient";
+import { isAnonymousSession, isCrewFeatureOn } from "../lib/crewClient";
 import CrewEmpty from "./CrewEmpty";
 import CrewScreen from "./CrewScreen";
 import type { AuthState } from "../lib/storage";
@@ -258,83 +258,25 @@ function CrewLoadError({ offline, onRetry }: { offline: boolean; onRetry: () => 
   );
 }
 
-type CrewLoad = { k: "loading" } | { k: "ok"; crew: CrewState | null; offline: boolean } | { k: "error"; offline: boolean };
-
-// 크루 상태를 바꿀 수 있는 시트들 — 이 중 하나가 닫히면 크루 정보를 다시 받습니다(이름 변경,
-// 삭제, 나가기, 내보내기, 링크 다시 만들기 모두 여기서 나옵니다).
-const CREW_MUTATING_SHEETS = new Set(["crewCreate", "crewMenu", "crewRename", "crewConfirm", "crewKickConfirm"]);
-
 function CrewOrCourse() {
-  const { A, sheet, online } = useApp();
+  // 크루 상태 자체(crewLoad)와 그걸 다시 받는 reloadCrew는 D1부터 AppContext에 있습니다 —
+  // 크루 탭을 열지 않아도 티어가 보고돼야 해서 조회 코드 자체를 거기로 올렸습니다. 이 화면은
+  // 그 상태를 보여주기만 합니다(탭 전환은 여기 고유의 UI 상태라 그대로 둠).
+  const { A, crewLoad: load, reloadCrew, online, setCrewTabActive } = useApp();
   const [tab, setTab] = useState<"crew" | "course">("course");
-  const [autoApplied, setAutoApplied] = useState(false);
-  const [load, setLoad] = useState<CrewLoad>({ k: "loading" });
-  // 요청 번호 — 늦게 돌아온 옛 응답이 그 뒤에 보낸 새 요청의 결과를 덮지 않게 막습니다
-  // (검수 피드백: alive 플래그가 빠져 있었음).
-  const reqRef = useRef(0);
-  const uidRef = useRef(A.uid);
-  const prevSheetTypeRef = useRef(sheet?.type);
+  const autoAppliedRef = useRef(false);
 
-  function reload(forUid: string | undefined) {
-    const myReq = ++reqRef.current;
-    // 다시 받는 동안과 실패했을 때도 앞서 받아 둔 정보는 지우지 않습니다(검수 피드백) —
-    // "불러오는 중"으로 바뀌는 건 아직 한 번도 성공한 적이 없을 때뿐입니다.
-    setLoad((prev) => (prev.k === "ok" ? prev : { k: "loading" }));
-    crewGet(A).then(
-      (c) => {
-        if (reqRef.current !== myReq) return;
-        setLoad({ k: "ok", crew: c, offline: false });
-        if (!autoApplied) { setTab(c ? "crew" : "course"); setAutoApplied(true); }
-      },
-      (e: unknown) => {
-        if (reqRef.current !== myReq) return;
-        const offline = crewErrorCode(e) === "offline";
-        // 이미 받아 둔 정보가 있으면(같은 사람 기준) 지우지 않고, 오프라인 실패일 때만 "오래된
-        // 정보" 띠를 켭니다(SPEC v1.4 §6 오프라인 띠) — 서버 오류 등 다른 실패는 조용히 둡니다.
-        setLoad((prev) => (prev.k === "ok" && uidRef.current === forUid ? { ...prev, offline } : { k: "error", offline }));
-        if (!autoApplied) setAutoApplied(true);
-      },
-    );
-  }
-
-  // 처음 열렸을 때 한 번 받습니다.
+  // 처음 "성공"으로 바뀌는 순간 딱 한 번, 크루가 있으면 크루 탭으로, 없으면 코스 탭으로.
   useEffect(() => {
-    reload(A.uid);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (autoAppliedRef.current || load.k !== "ok") return;
+    autoAppliedRef.current = true;
+    setTab(load.crew ? "crew" : "course");
+  }, [load]);
 
-  // 로그인한 사람(uid)이 바뀐 때만 다시 받습니다 — 토큰만 갱신돼도 A 객체 자체는 바뀌지만
-  // uid는 그대로라, A 전체를 의존성으로 두면 너무 자주 다시 받습니다(검수 피드백).
   useEffect(() => {
-    const prevUid = uidRef.current;
-    uidRef.current = A.uid;
-    if (prevUid === A.uid) return;
-    // 사람이 바뀌면 앞 사람의 크루 정보를 바로 지웁니다(검수 피드백).
-    setLoad({ k: "loading" });
-    reload(A.uid);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [A.uid]);
-
-  // 크루 만들기 시트가 닫힐 때만 다시 받습니다(그 전에는 열려 있었다는 것으로 판단) — 다른
-  // 시트를 여닫을 때마다 다시 받던 버그를 좁힌 것입니다(검수 피드백).
-  useEffect(() => {
-    const wasMutatingSheet = !!prevSheetTypeRef.current && CREW_MUTATING_SHEETS.has(prevSheetTypeRef.current);
-    prevSheetTypeRef.current = sheet?.type;
-    if (wasMutatingSheet && !sheet) reload(uidRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet]);
-
-  // 인터넷이 끊겼다가 돌아오면 크루 정보를 한 번 다시 받습니다(검수 피드백: 전에는 다시
-  // 받기에 실패한 뒤에만 오프라인 띠가 떴음 — 브라우저가 오프라인인 동안은 아예 다시
-  // 받지도 않았으니 띠도 뜨지 않았음). 꺼졌을 때는 따로 할 일이 없습니다 — 아래 render에서
-  // online을 직접 봐서 바로 띠를 켭니다.
-  const onlineRef = useRef(online);
-  useEffect(() => {
-    const was = onlineRef.current;
-    onlineRef.current = online;
-    if (!was && online) reload(uidRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online]);
+    setCrewTabActive(tab === "crew");
+    return () => setCrewTabActive(false);
+  }, [tab, setCrewTabActive]);
 
   // 오프라인 띠: 지난 조회가 실패해서 오래된 정보를 보여 주는 중이거나, 지금 당장 브라우저가
   // 오프라인인 경우 — 조회를 아직 한 번도 다시 안 걸어 봤어도 바로 떠야 합니다(검수 피드백).
@@ -349,7 +291,7 @@ function CrewOrCourse() {
       </div>
       {tab === "crew" ? (
         load.k === "loading" ? <div className="empty">불러오는 중이에요…</div>
-        : load.k === "error" ? <CrewLoadError offline={load.offline} onRetry={() => reload(uidRef.current)} />
+        : load.k === "error" ? <CrewLoadError offline={load.offline} onRetry={() => reloadCrew(A.uid)} />
         : load.crew ? <CrewScreen crew={load.crew} offline={crewOffline} /> : <CrewEmpty />
       ) : (
         <RankBody />

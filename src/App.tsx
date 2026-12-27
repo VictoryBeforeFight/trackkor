@@ -94,7 +94,7 @@ function Toast() {
 }
 
 function Shell() {
-  const { hash, promote, seasonFinale } = useApp();
+  const { hash, promote, seasonFinale, crewTabActive } = useApp();
   const inviteToken = crewTokenFromHash(hash);
   const view = VIEWS[hash] ? hash : "home";
   const heroView = view === "home" || view === "tier";
@@ -123,7 +123,13 @@ function Shell() {
       )}
       <SaveFailBanner />
       <main id="view"><CurrentView /></main>
-      <p className="foot" id="foot">기록은 이 브라우저에 저장돼요<br />랭킹에 올린 기록만 서버에 보관돼요</p>
+      {/* 크루 탭에서는 티어도 서버로 보고되므로(D1) "랭킹에 올린 기록만 서버에 보관돼요"가
+       * 사실과 다릅니다 — 검수 피드백: 그 탭에서만 문구를 바꿉니다. */}
+      <p className="foot" id="foot">
+        {crewTabActive
+          ? <>기록은 이 브라우저에 저장돼요<br />크루에는 닉네임과 티어, 티어가 유지되는 날짜만 보내요</>
+          : <>기록은 이 브라우저에 저장돼요<br />랭킹에 올린 기록만 서버에 보관돼요</>}
+      </p>
       <Tabs current={VIEWS[hash] ? hash : "home"} />
       <div id="modal"><SheetHost /></div>
       {promote && <PromoteOverlay grade={promote.tier.grade} score={promote.tier.score} isFirst={promote.isFirst} />}
