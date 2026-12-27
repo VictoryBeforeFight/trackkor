@@ -61,7 +61,7 @@ function NoRecordScreen() {
 }
 
 export default function Tier() {
-  const { S, openSheet, maybeShowSeasonFinale } = useApp();
+  const { S, openSheet, requestSeasonFinaleCheck } = useApp();
   const state = decideTierViewState(S.tierGender, S.tierBirthYear, S.runs);
   const t = computeTier(S.runs, S.tierGender, S.tierBirthYear);
 
@@ -70,7 +70,7 @@ export default function Tier() {
   // 화면을 보는 것만으로 세지 않고, "티어 정보 넣기"를 실제로 누를 때만 셉니다.
   useEffect(() => {
     trackTier("view");
-    maybeShowSeasonFinale();
+    requestSeasonFinaleCheck();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

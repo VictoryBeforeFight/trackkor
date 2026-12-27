@@ -102,3 +102,45 @@ test("티어 탭이 아니라 홈으로 앱을 열어도 마무리 화면이 뜸
   await page.goto("/#home");
   await expect(page.locator(".season-finale")).toBeVisible();
 });
+
+/* 검수 재현: 부팅 체인에서 setSheet를 부른 직후 같은 틱에 마무리를 확인하면, 그때는 아직
+   다시 그려지기 전이라 옛(sheet=null) 판단을 쓰게 돼서 제출 시트와 마무리가 동시에 뜨는 버그가
+   있었음. pending이 있으면 제출 시트가 열리는 동안은 마무리를 건너뛰고, 시트를 닫은 뒤에만 떠야 함. */
+test("pending이 있는 채로 열면 올리기 시트만 보이고, 닫으면 마무리 화면이 나온다", async ({ page }) => {
+  await page.addInitScript((data) => {
+    localStorage.setItem("track_auth_v1", JSON.stringify({
+      token: "tok1", refresh: "rt1", exp: Date.now() + 3600000, uid: "u1", nick: "러너", pending: "1",
+    }));
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      runs: [{ id: "1", date: data.date, course: "", km: 5, sec: 1500, hr: "", note: "" }],
+      races: [], tierGender: "m", tierBirthYear: 1995, seasonSeen: data.seen,
+    }));
+  }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
+  await page.goto("/#home");
+  await expect(page.locator(".sheet").getByRole("heading", { name: "랭킹에 올리기" })).toBeVisible();
+  await expect(page.locator(".season-finale")).toHaveCount(0);
+  // role="dialog"가 동시에 둘이면 안 됨(검수에서 지적한 버그의 직접적인 증상)
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+  await page.locator(".sheet-x").click();
+  await expect(page.locator(".sheet")).toHaveCount(0);
+  await expect(page.locator(".season-finale")).toBeVisible();
+});
+
+/* pending도 매직링크도 없으면 서버 응답(코스 정보 등)을 기다리지 않고 바로 확인해야 함 —
+   네트워크가 느려도 마무리 화면이 체인이 끝날 때까지 늦게 뜨면 안 됨. */
+test("서버 응답이 늦어도 #home에서 마무리 화면이 바로 나온다(pending 없음)", async ({ page }) => {
+  await page.route("**/rest/v1/courses**", async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.addInitScript((data) => {
+    localStorage.setItem("track_mvp_v1", JSON.stringify({
+      seeded: false, name: "러너", goal: 25, submitted: {},
+      runs: [{ id: "1", date: data.date, course: "", km: 5, sec: 1500, hr: "", note: "" }],
+      races: [], tierGender: "m", tierBirthYear: 1995, seasonSeen: data.seen,
+    }));
+  }, { date: prevSeasonMidISO(), seen: twoSeasonsAgoKey() });
+  await page.goto("/#home");
+  await expect(page.locator(".season-finale")).toBeVisible({ timeout: 2000 }); // 4초짜리 지연보다 한참 전에 떠야 함
+});

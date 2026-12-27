@@ -59,7 +59,7 @@ interface Ctx {
   closeSheet: () => void;
   openPromote: (tier: NonNullable<ReturnType<typeof computeTier>>, isFirst: boolean) => void;
   closePromote: () => void;
-  maybeShowSeasonFinale: () => void;
+  requestSeasonFinaleCheck: () => void;
   closeSeasonFinale: () => void;
   afterRank: () => void;
   switchCourse: (slug: string) => void;
@@ -102,6 +102,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [sheet, setSheet] = useState<SheetState>(null);
   const [promote, setPromote] = useState<PromoteState | null>(null);
   const [seasonFinale, setSeasonFinale] = useState<Season | null>(null);
+  const [seasonCheckPending, setSeasonCheckPending] = useState(0);
 
   const courseCacheRef = useRef<{ slug: string; course: Course } | null>(null);
 
@@ -142,23 +143,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const closePromote = useCallback(() => setPromote(null), []);
   const closeSeasonFinale = useCallback(() => setSeasonFinale(null), []);
-  // 앱을 처음 열 때(부팅 체인이 끝난 뒤)와, 켜 둔 채 날짜가 지나고 돌아올 때(visibilitychange)
-  // 불려서, 끝난 뒤 아직 안 본 시즌이 있으면 마무리 화면을 한 번 띄웁니다. 승급 화면이나 다른
-  // 시트가 떠 있으면(로그인 링크 처리로 연 제출 시트 포함) 이번엔 건너뛰고 다음에 다시 시도합니다.
-  const maybeShowSeasonFinale = useCallback(() => {
-    if (promote || sheet) return;
-    setS((cur) => {
-      const seasons = allSeasonsWithRuns(cur.runs, cur.tierGender, cur.tierBirthYear, todayISO());
-      const due = seasonFinaleDue(seasons, cur.seasonSeen);
-      if (!due) return cur;
-      setSeasonFinale(due);
-      const next = { ...cur, seasonSeen: due.key };
-      setSaveFailed(!saveStorage(next));
-      return next;
-    });
-  }, [promote, sheet]);
-  const maybeShowSeasonFinaleRef = useRef(maybeShowSeasonFinale);
-  maybeShowSeasonFinaleRef.current = maybeShowSeasonFinale;
+  // 앱을 처음 열 때(부팅 체인에서)와, 켜 둔 채 날짜가 지나고 돌아올 때(visibilitychange)
+  // "확인할 차례"만 켜 둡니다. 실제로 띄우는 건 아래 effect에서 sheet/promote가 바뀔 때마다 다시
+  // 보고 — 이 함수 자체는 호출 시점의 sheet/promote를 보지 않아서, 부팅 체인처럼 setSheet 직후
+  // 같은 틱에 불려도(아직 다시 그려지기 전이라 sheet가 옛 값인) 겹쳐 뜨는 일이 없습니다.
+  const requestSeasonFinaleCheck = useCallback(() => setSeasonCheckPending((n) => n + 1), []);
 
   const loadCourseCached = useCallback(
     (slug: string): Promise<Course | null> => {
@@ -196,11 +185,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // 앱을 켜 둔 채 날짜가 지나고 돌아올 때(탭 전환, 화면 끔 등) 시즌 마무리를 다시 확인합니다.
   useEffect(() => {
     function onVisible() {
-      if (document.visibilityState === "visible") maybeShowSeasonFinaleRef.current();
+      if (document.visibilityState === "visible") requestSeasonFinaleCheck();
     }
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
+  }, [requestSeasonFinaleCheck]);
+
+  // 확인할 차례(seasonCheckPending)가 됐을 때만, 그리고 sheet/promote가 바뀔 때마다 다시 봐서
+  // 승급 화면이나 다른 시트(로그인 링크 처리로 연 제출 시트 포함)가 떠 있지 않을 때 한 번 띄웁니다.
+  // 부팅 체인에서 setSheet 직후 같은 틱에 확인 요청이 와도, 이 effect는 sheet 상태가 실제로
+  // 반영된 다음 렌더에서 돌기 때문에 시트와 겹쳐 뜨는 일이 없습니다.
+  useEffect(() => {
+    if (!seasonCheckPending) return;
+    if (promote || sheet) return;
+    setS((cur) => {
+      const seasons = allSeasonsWithRuns(cur.runs, cur.tierGender, cur.tierBirthYear, todayISO());
+      const due = seasonFinaleDue(seasons, cur.seasonSeen);
+      if (!due) return cur;
+      setSeasonFinale(due);
+      const next = { ...cur, seasonSeen: due.key };
+      setSaveFailed(!saveStorage(next));
+      return next;
+    });
+  }, [seasonCheckPending, promote, sheet]);
 
   // 온라인/오프라인 — 끊겼다가 돌아오면 afterRank를 다시 불러서 boardError를 자연히 풀리게 함
   useEffect(() => {
@@ -341,7 +348,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // hashchange를 안 일으켜서 hash 상태가 옛 값(#access_token=.../#error=...)에 그대로 남음 — 직접 맞춤
       setHash(getHash());
     }
-    if (!SB_ON) { maybeShowSeasonFinaleRef.current(); return; }
+    if (!SB_ON) { requestSeasonFinaleCheck(); return; }
+    // 기다릴 제출 시트가 없으면(대기 중인 pending도, 막 처리할 매직링크도 없으면) 서버 응답을
+    // 기다리지 않고 바로 확인합니다 — 느린 네트워크에서 체인이 오래 걸려도 마무리는 그만큼 늦게
+    // 뜨지 않게. pending/매직링크가 있을 때는 그 처리가 끝난 뒤(아래 finally)에만 확인합니다 —
+    // "확인할 차례" 표시만 켜 두는 request라서, 체인이 setSheet를 부른 바로 다음 틱에 불려도
+    // sheet 상태가 실제로 반영된 다음 렌더에서 effect가 보고 판단하니 시트와 겹치지 않습니다.
+    const waitingOnLogin = shouldLoadMe || !!a2.pending;
+    if (!waitingOnLogin) requestSeasonFinaleCheck();
     (shouldLoadMe ? sbLoadMe(a2) : Promise.resolve(a2))
       .then((a3) => {
         return loadCourseCached(courseSlug()).then((c) => {
@@ -371,9 +385,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (openSubmit) setSheet({ type: "submit", id: openSubmit });
       })
       .catch(() => {})
-      // 매직링크/제출 시트 처리가 끝난 뒤에만 시즌 마무리를 확인합니다 — 성공이든 실패든,
-      // 로그인 링크 처리로 시트가 열렸다면 그 시트가 이미 열린 다음이라 서로 안 겹칩니다.
-      .finally(() => maybeShowSeasonFinaleRef.current());
+      .finally(() => { if (waitingOnLogin) requestSeasonFinaleCheck(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -381,10 +393,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale,
       courseSlug, coName, coKm,
-      mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, maybeShowSeasonFinale, closeSeasonFinale,
+      mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale,
       afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed,
     }),
-    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, maybeShowSeasonFinale, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
+    [S, A, CO, COURSES, BOARD, boardLoadedAt, boardError, online, reconnected, hash, sheet, promote, seasonFinale, courseSlug, coName, coKm, mutateS, mutateA, openSheet, closeSheet, openPromote, closePromote, requestSeasonFinaleCheck, closeSeasonFinale, afterRank, switchCourse, maybeShowTierUp, startSubmit, signOut, saveFailed]
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
