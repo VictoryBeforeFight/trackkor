@@ -2,8 +2,9 @@ import { fmtTime } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
 import { decideRankBanner, isLoggedOut } from "../lib/screenStates";
 import { computeTier, TIER_ART } from "../lib/tier";
-import { crewGet, isAnonymousSession, isCrewFeatureOn, type CrewState } from "../lib/crewClient";
+import { crewErrorCode, crewGet, isAnonymousSession, isCrewFeatureOn, type CrewState } from "../lib/crewClient";
 import { crewInviteUrl } from "../lib/crewLink";
+import { LinkGlyph } from "../components/crewIcons";
 import CrewEmpty from "./CrewEmpty";
 import type { AuthState } from "../lib/storage";
 
@@ -247,45 +248,71 @@ function CrewStub({ crew }: { crew: CrewState }) {
       <h3>{crew.name}</h3>
       <p className="sub" style={{ margin: "0 0 10px" }}>크루원 {crew.members.length}명</p>
       <div className="crewdone">
-        <div className="box"><span>{crewInviteUrl(crew.invite_token)}</span></div>
+        <div className="box"><LinkGlyph /><span>{crewInviteUrl(crew.invite_token)}</span></div>
       </div>
       <p className="hint">자세한 크루 화면은 곧 추가돼요. 지금은 초대 링크만 확인할 수 있어요.</p>
     </div>
   );
 }
 
+/** crewGet 실패(연결 문제)와 "크루 없음"(null)을 구분해서 보여줍니다 — 검수 피드백: 전에는
+ * 실패해도 그냥 "아직 크루가 없어요"가 떠서, 크루가 있는 사람도 없는 것처럼 보였습니다. */
+function CrewLoadError({ offline, onRetry }: { offline: boolean; onRetry: () => void }) {
+  return (
+    <div className="empty">
+      {offline ? (
+        <>
+          <b>인터넷에 연결해 주세요</b>
+          크루 정보를 받으려면 인터넷이 필요해요.
+        </>
+      ) : (
+        <b>잠시 후 다시 시도해 주세요.</b>
+      )}
+      <div style={{ marginTop: 14 }}>
+        <button className="btn crewsm" type="button" onClick={onRetry}>다시 시도</button>
+      </div>
+    </div>
+  );
+}
+
+type CrewLoad = { k: "loading" } | { k: "ok"; crew: CrewState | null } | { k: "error"; offline: boolean };
+
 function CrewOrCourse() {
-  const { A } = useApp();
+  const { A, sheet } = useApp();
   const [tab, setTab] = useState<"crew" | "course">("course");
   const [autoApplied, setAutoApplied] = useState(false);
-  const [crew, setCrew] = useState<CrewState | null | "loading">("loading");
+  const [load, setLoad] = useState<CrewLoad>({ k: "loading" });
 
-  useEffect(() => {
-    let alive = true;
+  function reload() {
+    setLoad({ k: "loading" });
     crewGet(A).then(
       (c) => {
-        if (!alive) return;
-        setCrew(c);
+        setLoad({ k: "ok", crew: c });
         if (!autoApplied) { setTab(c ? "crew" : "course"); setAutoApplied(true); }
       },
-      () => {
-        if (!alive) return;
-        setCrew(null);
+      (e: unknown) => {
+        setLoad({ k: "error", offline: crewErrorCode(e) === "offline" });
         if (!autoApplied) setAutoApplied(true);
       },
     );
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }
+  // sheet가 바뀔 때마다(크루 만들기 시트가 닫힐 때 포함) 다시 받습니다 — 검수 피드백: "나중에"/
+  // X/바깥을 눌러 시트를 닫아도 방금 만든 크루가 바로 보여야 합니다. A가 바뀔 때도(로그인이
+  // 바뀐 경우) 다시 받습니다.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(reload, [A, sheet]);
 
   return (
     <>
+      {tab === "course" && <p className="sub">코스를 골라 환산 기록 순위를 봐요</p>}
       <div className="crewtoggle" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "crew"} onClick={() => setTab("crew")}>크루</button>
         <button type="button" role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>코스</button>
       </div>
       {tab === "crew" ? (
-        crew === "loading" ? <div className="empty">불러오는 중이에요…</div> : crew ? <CrewStub crew={crew} /> : <CrewEmpty />
+        load.k === "loading" ? <div className="empty">불러오는 중이에요…</div>
+        : load.k === "error" ? <CrewLoadError offline={load.offline} onRetry={reload} />
+        : load.crew ? <CrewStub crew={load.crew} /> : <CrewEmpty />
       ) : (
         <RankBody />
       )}
@@ -298,8 +325,12 @@ export default function Best() {
     <>
       <SeedBanner />
       <h1 className="view">랭킹</h1>
-      <p className="sub">코스를 골라 환산 기록 순위를 봐요</p>
-      {isCrewFeatureOn() ? <CrewOrCourse /> : <RankBody />}
+      {isCrewFeatureOn() ? <CrewOrCourse /> : (
+        <>
+          <p className="sub">코스를 골라 환산 기록 순위를 봐요</p>
+          <RankBody />
+        </>
+      )}
     </>
   );
 }

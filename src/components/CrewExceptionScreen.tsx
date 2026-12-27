@@ -7,7 +7,7 @@ export default function CrewExceptionScreen({
 }: {
   icon: ReactNode;
   title: ReactNode;
-  body: ReactNode;
+  body?: ReactNode;
   actions: ReactNode;
 }) {
   return (
@@ -16,7 +16,7 @@ export default function CrewExceptionScreen({
       <div className="crewexcept">
         <div className="icon">{icon}</div>
         <h1>{title}</h1>
-        <p>{body}</p>
+        {body && <p>{body}</p>}
         <div className="btnrow">{actions}</div>
       </div>
     </div>
