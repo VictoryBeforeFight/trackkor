@@ -13,7 +13,7 @@
  * "이미 다른 크루에 있는데 다른 초대 링크를 여는" 경우처럼, 내 크루와 초대받은 크루가
  * 서로 다른 상황을 흉내낼 수 있습니다. 가입에 성공하면 otherStore가 myStore가 됩니다. */
 import type { AuthState } from "./storage";
-import { CREW_ERROR_CODES, codePointLength, type CrewMember, type CrewPreview, type CrewState } from "./crew";
+import { CREW_ERROR_CODES, crewNameError, crewNicknameError, type CrewMember, type CrewPreview, type CrewState } from "./crew";
 
 /* ---------- 상태 ---------- */
 interface FakeStore {
@@ -32,17 +32,10 @@ function newId(prefix: string): string {
 function fakeError(code: (typeof CREW_ERROR_CODES)[number]): Promise<never> {
   return Promise.reject(new Error(code));
 }
-function nameOk(name: string): string | null {
-  const v = name.trim();
-  const len = codePointLength(v);
-  if (len < 2 || len > 16) return "crew_name_length";
-  if (/[\x00-\x1f\x7f]/.test(v) || /[\u200b-\u200f\u2060\ufeff]/.test(v)) return "crew_name_invalid";
-  return null;
-}
-function nicknameOk(nick: string): string | null {
-  if (!/^[가-힣a-zA-Z0-9]{2,12}$/.test(nick)) return "nickname_invalid";
-  return null;
-}
+// 이름·닉네임 규칙은 crew.ts의 crewNameError/crewNicknameError와 같은 함수를 씁니다 —
+// 화면의 실시간 검사와 가짜 서버의 검사가 서로 다른 규칙으로 갈라지면 안 되므로.
+const nameOk = crewNameError;
+const nicknameOk = crewNicknameError;
 /** 전역에서 이미 다른 사람이 쓰고 있는 걸로 치는 닉네임 — 실제 서버의 profiles.nickname
  * UNIQUE 제약(크루 안에서만이 아니라 전체에서 유일해야 함)을 흉내냅니다. 만들기·참여 둘
  * 다에서 이 값을 쓰면 nickname_taken이 남 — 검수 피드백: crewFakeCreate에서는 이 에러가

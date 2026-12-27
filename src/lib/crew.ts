@@ -80,6 +80,21 @@ export function codePointLength(s: string): number {
   return [...s].length;
 }
 
+/** 크루 이름 글자 수·금지 문자 검사 — 서버(crewRename/crewCreate RPC)가 던지는 에러와
+ * 같은 규칙을 화면에서 입력하는 동안 바로 보여주기 위해 둡니다. 가짜 서버(crewFake.ts)도
+ * 같은 함수를 씁니다 — 규칙이 둘로 갈라지지 않게. */
+export function crewNameError(name: string): "crew_name_length" | "crew_name_invalid" | null {
+  const v = name.trim();
+  const len = codePointLength(v);
+  if (len < 2 || len > 16) return "crew_name_length";
+  if (/[\x00-\x1f\x7f]/.test(v) || /[\u200b-\u200f\u2060\ufeff]/.test(v)) return "crew_name_invalid";
+  return null;
+}
+/** 닉네임 규칙 검사 — crewNameError와 같은 이유로 공유. */
+export function crewNicknameError(nick: string): "nickname_invalid" | null {
+  return /^[가-힣a-zA-Z0-9]{2,12}$/.test(nick) ? null : "nickname_invalid";
+}
+
 /* ============================================================
  * 1. 에러 코드 — 서버가 raise exception으로 던지는 코드 이름 그대로.
  * ============================================================ */

@@ -26,6 +26,9 @@ import ResultSheet from "./sheets/ResultSheet";
 import CardPreviewSheet from "./sheets/CardPreviewSheet";
 import PhotoUnreadableSheet from "./sheets/PhotoUnreadableSheet";
 import CardChoiceSheet from "./sheets/CardChoiceSheet";
+import CrewCreateSheet from "./sheets/CrewCreateSheet";
+import CrewInvite from "./views/CrewInvite";
+import { crewTokenFromHash } from "./lib/crewLink";
 
 const VIEWS: Record<string, React.ComponentType> = {
   home: Home, runs: Runs, best: Best, race: Race, tier: Tier, me: Me,
@@ -56,6 +59,7 @@ function SheetHost() {
     case "cardPreview": return <CardPreviewSheet canvas={sheet.canvas} />;
     case "photoUnreadable": return <PhotoUnreadableSheet />;
     case "cardChoice": return <CardChoiceSheet />;
+    case "crewCreate": return <CrewCreateSheet />;
     default: return null;
   }
 }
@@ -73,11 +77,21 @@ function SaveFailBanner() {
 
 function Shell() {
   const { hash, promote, seasonFinale } = useApp();
+  const inviteToken = crewTokenFromHash(hash);
   const view = VIEWS[hash] ? hash : "home";
   const heroView = view === "home" || view === "tier";
   useEffect(() => {
-    document.body.dataset.view = view;
-  }, [view]);
+    document.body.dataset.view = inviteToken !== null ? "crew-invite" : view;
+  }, [view, inviteToken]);
+  if (inviteToken !== null) {
+    // 초대받은 사람 화면(SPEC §4/§5/§8) — 전체 화면, 아래 탭바·헤더 없음.
+    return (
+      <div className="app">
+        <CrewInvite token={inviteToken} />
+        <div id="modal"><SheetHost /></div>
+      </div>
+    );
+  }
   return (
     <div className="app">
       {!heroView && (

@@ -17,6 +17,8 @@ import {
   crewJoin as realCrewJoin,
   crewKick as realCrewKick,
   crewLeave as realCrewLeave,
+  crewNameError,
+  crewNicknameError,
   crewPreview as realCrewPreview,
   crewRegenerateInvite as realCrewRegenerateInvite,
   crewRename as realCrewRename,
@@ -157,6 +159,13 @@ export function crewDelete(A: AuthState, crewId: string): Promise<void> {
 export function signInAnonymously(): Promise<SignInAnonymouslyResult> {
   return useReal() ? realSignInAnonymously() : crewFakeSignInAnonymously();
 }
+/** 크루를 만들거나 참여하려면 세션(토큰)이 있어야 합니다 — 이미 있으면(메일이든 익명이든)
+ * 그대로 쓰고, 아예 없을 때만 새로 익명 로그인합니다. 호출부가 성공 시 그 A를 mutateA로
+ * 반영해야 합니다(이 함수 자체는 React 상태를 모름). */
+export function ensureCrewAuth(A: AuthState): Promise<SignInAnonymouslyResult> {
+  if (A.token) return Promise.resolve({ ok: true, A });
+  return signInAnonymously();
+}
 
 /* 화면이 crew.ts/crewFake.ts를 직접 import하지 않도록, 백엔드와 무관한 것들도 여기서 다시
  * 내보냅니다(이름·값은 그대로 — "실제를 이렇게 부른다"는 crew.ts 쪽 설계를 그대로 따름). */
@@ -168,6 +177,8 @@ export {
   CREW_TRANSPORT_CODES,
   codePointLength,
   crewErrorCode,
+  crewNameError,
+  crewNicknameError,
   isAnonymousSession,
   isCrewFeatureOn,
   shouldReportTier,

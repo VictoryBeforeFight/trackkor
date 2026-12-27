@@ -3,6 +3,9 @@
   --bg:#101216; --surface:#1B1F24; --surface-2:#272C33; --line:#2B3037;
   --fg:#F4F5F2; --muted:#A2A9B2; --faint:#A2A9B2;
   --brand:#C6FF00; --ink:#14161A; --warn:#FFB340; --good:#7BE38B;
+  /* 크루 화면 전용 에러 색 — 기존 .err(검증 안내용, --warn=amber)와는 다른 용도라서
+   * 이름을 새로 둡니다(SPEC v1.4 §0) */
+  --err:#FF8CA5; --err-fg:#14161A;
   /* 주 버튼(act) — 바탕이 글자색: 어두움은 밝은 바탕에 어두운 글자, 밝음은 그 반대 */
   --act-bg:#F4F5F2; --act-fg:#14161A;
   --num:"Pretendard Variable","Apple SD Gothic Neo",system-ui,sans-serif;
@@ -20,6 +23,7 @@
     --act-bg:#14161A; --act-fg:#FFFFFF;
     /* 흰 배경에서 글자로 쓰면 대비가 부족해서, 밝은 화면에서만 더 진한 값을 씁니다(4.5:1 이상) */
     --warn:#8A5500; --good:#167C3C;
+    --err:#C4314B; --err-fg:#FFFFFF;
     color-scheme:light;
     /* 흰 배경에서도 선이 보이도록 같은 색상에서 더 진하게(모두 흰색 대비 3.3:1 이상) */
     --tier-line-bronze:#C77959; --tier-line-silver:#7D8FA1; --tier-line-gold:#AD840D;
@@ -411,7 +415,7 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end;justify-content:center}
 .sheet{width:100%;max-width:460px;background:var(--bg);border-radius:28px 28px 0 0;
   padding:22px max(18px,env(safe-area-inset-left,0px)) calc(22px + env(safe-area-inset-bottom,0px));
-  max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;animation:up .22s ease}
+  max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;animation:up .24s ease}
 @keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}
 .sheet h2{margin:0 0 4px;font-size:20px;font-weight:900;letter-spacing:-.02em}
 .sheet .meta{color:var(--muted);font-size:12.5px;margin:0 0 16px}
@@ -433,3 +437,101 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 .foot{color:var(--faint);font-size:13px;text-align:center;padding:18px 4px 0;line-height:1.6}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+/* ============================================================
+ * 크루 — SPEC v1.4. 작은 버튼(46px/모서리14)·메뉴 줄(54px)은 여기서만 쓰는 수치라
+ * 기존 .btn.sm(44px/11)과 겹치지 않게 새 이름을 둡니다.
+ * ============================================================ */
+.btn.crewsm{min-height:46px;border-radius:14px;padding:12px 16px;font-size:14.5px;font-weight:700}
+/* 꺼진 버튼(SPEC §0): 바탕 surface-2, 글자 mut — 기존 .btn[disabled](opacity:.5)과 달리
+ * 크루 화면에서만 쓰는 모양이라 더 구체적인 선택자로 둡니다. */
+.btn.crewsm[disabled],.btn.crewbtn[aria-disabled="true"]{background:var(--surface-2);color:var(--muted);opacity:1}
+
+/* 랭킹 탭 — 크루/코스 두 칸 전환 */
+.crewtoggle{display:flex;background:var(--surface);border-radius:13px;padding:3px;margin-bottom:16px}
+.crewtoggle button{flex:1;min-height:40px;border-radius:10px;font-weight:700;font-size:14.5px;color:var(--muted)}
+.crewtoggle button[aria-selected="true"]{background:var(--act-bg);color:var(--act-fg)}
+
+/* 메달 받침대 — 가운데(2번째)가 위로, 겹치게 */
+.medalpodium{display:flex;justify-content:center;align-items:flex-end;margin-bottom:18px}
+.medalpodium img{display:block;margin-left:-12px}
+.medalpodium img:first-child{margin-left:0}
+.medalpodium img:nth-child(2){transform:translateY(-14px);position:relative;z-index:1}
+.medalpodium.sm img{margin-left:-11px}
+.medalpodium.sm img:first-child{margin-left:0}
+.medalpodium.sm img:nth-child(2){transform:translateY(-12px)}
+
+/* 크루가 없을 때(2번 화면) */
+.crewempty{text-align:center;padding:30px 0 4px}
+.crewempty h2{font-size:21px;font-weight:800;margin:0 0 6px}
+.crewempty p{color:var(--muted);font-size:14px;margin:0 0 22px;line-height:1.5}
+.crewempty .btn{margin-bottom:22px}
+.crewpaste{background:var(--surface);border-radius:18px;padding:16px 14px;text-align:left}
+.crewpaste .t{font-weight:700;font-size:15px;margin:0 0 2px}
+.crewpaste .d{color:var(--muted);font-size:14px;margin:0 0 12px;line-height:1.5}
+.crewpaste input{display:block;width:100%;height:50px;border-radius:14px;background:var(--bg);
+  border:1.5px solid var(--line);padding:0 14px;font-size:16px;font-weight:600;color:var(--fg);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crewpaste input::placeholder{color:var(--muted);font-weight:400}
+.crewpaste input.good{border-color:var(--fg)}
+.crewpaste input.bad{border-color:var(--err)}
+.crewpaste .msg{font-size:14px;font-weight:600;margin:8px 2px 0}
+.crewpaste .msg.bad{color:var(--err)}
+.crewpaste .btn{width:100%;margin-top:12px}
+
+/* 크루 이름·닉네임 입력(만들기 시트 등) */
+.field.crew input{height:54px;border-radius:14px;border-width:1.5px;padding:0 14px;font-size:16px}
+.field.crew input.bad{border-color:var(--err)}
+.field.crew input:focus{border-color:var(--fg)}
+.field.crew .cnt{float:right;font-weight:400;color:var(--muted);font-size:13px}
+.field.crew .cnt.bad{color:var(--err)}
+.field.crew .msg{font-size:14px;font-weight:600;color:var(--err);margin:6px 2px 0}
+.field.crew .hint{font-size:13px;color:var(--muted);margin:6px 2px 0}
+
+/* 크루 만들기 시트 — 만든 뒤 상태 */
+.crewdone .box{background:var(--surface);border-radius:14px;padding:14px;display:flex;align-items:center;gap:10px;margin:14px 0 8px}
+.crewdone .box span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;font-weight:600}
+.crewdone .hint{color:var(--muted);font-size:13px;margin:0 0 18px}
+.crewdone .row{display:flex;flex-direction:column;gap:10px}
+.crewdone .later{align-self:center;color:var(--muted);font-size:14.5px;font-weight:700;min-height:44px;padding:0 10px}
+
+/* 초대받은 사람 화면(4번)/인앱브라우저(5번)/예외(8번) — 전체 화면, 아래 메뉴 없음 */
+.app:has(>.crewfull){padding-block:0}
+.crewfull{min-height:100dvh;display:flex;flex-direction:column;
+  padding:max(18px,env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px))
+    max(22px,env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px))}
+.crewfull .x{align-self:flex-end;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px}
+.crewinvite{text-align:center;padding-top:4px}
+.crewinvite .tag{color:var(--muted);font-size:14px;font-weight:600;margin:0 0 4px}
+.crewinvite h1{font-size:28px;font-weight:900;margin:0 0 4px}
+.crewinvite .cnt{color:var(--muted);font-size:15px;font-weight:600;margin:0 0 20px}
+.crewinvite .info{background:var(--surface);border-radius:16px;padding:14px;text-align:left;margin-bottom:18px}
+.crewinvite .info .t{font-size:15px;font-weight:700;margin:0 0 8px}
+.crewinvite .info .i{display:flex;gap:8px;font-size:14px;margin-bottom:4px;align-items:flex-start}
+.crewinvite .info .i.yes{color:var(--fg)}
+.crewinvite .info .i.no{color:var(--muted)}
+.crewinvite .nickfixed{height:54px;border-radius:14px;background:var(--surface);display:flex;align-items:center;padding:0 14px;font-size:16px;font-weight:700}
+.crewinvite .hint{color:var(--muted);font-size:13px;margin:6px 2px 0;text-align:left}
+.crewinvite .join{width:100%;min-height:54px;border-radius:16px;background:var(--brand);color:var(--ink);font-weight:800;font-size:16px;margin-top:6px}
+.crewinvite .join[aria-disabled="true"]{background:var(--surface-2);color:var(--muted)}
+.crewinvite .pwaline{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;text-align:center}
+.crewinvite .pwaline p{color:var(--muted);font-size:13px;margin:0 0 6px}
+.crewinvite .pwaline button{min-height:44px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.crewinvite .spacer{flex:1;min-height:20px}
+
+.crewinapp{display:flex;flex-direction:column;justify-content:center;flex:1;text-align:center}
+.crewinapp h1{font-size:22px;font-weight:800;margin:0 0 10px;line-height:1.4}
+.crewinapp p{color:var(--muted);font-size:14px;margin:0 0 22px;line-height:1.5}
+.crewinapp .steps{list-style:none;margin:0 0 22px;padding:0;text-align:left}
+.crewinapp .steps li{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-size:14.5px}
+.crewinapp .steps .n{flex:none;width:28px;height:28px;border-radius:999px;background:var(--surface);
+  display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.crewinapp .fine{color:var(--muted);font-size:13px;margin-top:10px}
+
+.crewexcept{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;text-align:center}
+.crewexcept .icon{width:72px;height:72px;margin-bottom:16px;stroke:var(--muted);stroke-width:1.8;fill:none}
+.crewexcept .icon img{width:72px;height:72px}
+.crewexcept h1{font-size:22px;font-weight:800;margin:0 0 8px;line-height:1.4}
+.crewexcept p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 24px;max-width:300px}
+.crewexcept .btnrow{display:flex;gap:8px;width:100%;max-width:300px}
+.crewexcept .btnrow .btn{flex:1}

@@ -2,7 +2,9 @@ import { fmtTime } from "../lib/pace";
 import { TIERS, eligibleRuns, normalized, paceTier, cHi, cLo, SB_ON, loadCourse as sbLoadCourse, loadBoard as sbLoadBoard } from "../lib/supabase";
 import { decideRankBanner, isLoggedOut } from "../lib/screenStates";
 import { computeTier, TIER_ART } from "../lib/tier";
-import { isAnonymousSession } from "../lib/crewClient";
+import { crewGet, isAnonymousSession, isCrewFeatureOn, type CrewState } from "../lib/crewClient";
+import { crewInviteUrl } from "../lib/crewLink";
+import CrewEmpty from "./CrewEmpty";
 import type { AuthState } from "../lib/storage";
 
 function loggedOutForRanking(A: AuthState): boolean {
@@ -236,13 +238,68 @@ function RankBody() {
   );
 }
 
+/** 크루가 생긴 뒤 보여줄 임시 상자 — 크루 화면 자체(SPEC §6)는 C묶음이라 아직 없습니다.
+ * "만들기/초대받기는 되는데 그 뒤가 없다"는 빈 경험을 피하려고, 있는 정보(이름·인원·초대
+ * 링크)만 분명히 "곧 추가돼요"라고 밝히고 보여줍니다(CLAUDE.md: 시안은 시안이라고 명시). */
+function CrewStub({ crew }: { crew: CrewState }) {
+  return (
+    <div className="card">
+      <h3>{crew.name}</h3>
+      <p className="sub" style={{ margin: "0 0 10px" }}>크루원 {crew.members.length}명</p>
+      <div className="crewdone">
+        <div className="box"><span>{crewInviteUrl(crew.invite_token)}</span></div>
+      </div>
+      <p className="hint">자세한 크루 화면은 곧 추가돼요. 지금은 초대 링크만 확인할 수 있어요.</p>
+    </div>
+  );
+}
+
+function CrewOrCourse() {
+  const { A } = useApp();
+  const [tab, setTab] = useState<"crew" | "course">("course");
+  const [autoApplied, setAutoApplied] = useState(false);
+  const [crew, setCrew] = useState<CrewState | null | "loading">("loading");
+
+  useEffect(() => {
+    let alive = true;
+    crewGet(A).then(
+      (c) => {
+        if (!alive) return;
+        setCrew(c);
+        if (!autoApplied) { setTab(c ? "crew" : "course"); setAutoApplied(true); }
+      },
+      () => {
+        if (!alive) return;
+        setCrew(null);
+        if (!autoApplied) setAutoApplied(true);
+      },
+    );
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <>
+      <div className="crewtoggle" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === "crew"} onClick={() => setTab("crew")}>크루</button>
+        <button type="button" role="tab" aria-selected={tab === "course"} onClick={() => setTab("course")}>코스</button>
+      </div>
+      {tab === "crew" ? (
+        crew === "loading" ? <div className="empty">불러오는 중이에요…</div> : crew ? <CrewStub crew={crew} /> : <CrewEmpty />
+      ) : (
+        <RankBody />
+      )}
+    </>
+  );
+}
+
 export default function Best() {
   return (
     <>
       <SeedBanner />
       <h1 className="view">랭킹</h1>
       <p className="sub">코스를 골라 환산 기록 순위를 봐요</p>
-      <RankBody />
+      {isCrewFeatureOn() ? <CrewOrCourse /> : <RankBody />}
     </>
   );
 }

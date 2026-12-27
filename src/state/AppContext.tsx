@@ -40,6 +40,7 @@ export type SheetState =
   | { type: "cardPreview"; canvas: HTMLCanvasElement }
   | { type: "photoUnreadable" }
   | { type: "cardChoice" }
+  | { type: "crewCreate" }
   | null;
 
 export interface PromoteState {
