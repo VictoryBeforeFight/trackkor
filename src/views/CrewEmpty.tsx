@@ -21,9 +21,9 @@ export default function CrewEmpty() {
   return (
     <div className="crewempty">
       <div className="medalpodium">
-        <img src={tierImg("실버", 3, "s")} alt="" width={76} height={76} />
-        <img src={tierImg("골드", 3, "s")} alt="" width={76} height={76} />
-        <img src={tierImg("플래티넘", 3, "s")} alt="" width={76} height={76} />
+        <img src={tierImg("실버", 1, "s")} alt="" width={76} height={76} />
+        <img src={tierImg("골드", 1, "s")} alt="" width={76} height={76} />
+        <img src={tierImg("플래티넘", 1, "s")} alt="" width={76} height={76} />
       </div>
       <h2>아직 크루가 없어요</h2>
       <p>같이 달리는 사람들과 서로의 티어를 모아 봐요.</p>

@@ -416,6 +416,10 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .sheet{width:100%;max-width:460px;background:var(--bg);border-radius:28px 28px 0 0;
   padding:22px max(18px,env(safe-area-inset-left,0px)) calc(22px + env(safe-area-inset-bottom,0px));
   max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;animation:up .24s ease}
+/* 키보드가 올라왔을 때(Sheet.tsx의 visualViewport 보정) — 아래 여백을 줄여 "만들기"가
+ * 가려지지 않게 합니다(검수 피드백: 26 → 12). */
+.sheet.kb{padding-bottom:12px;transition:max-height .15s ease}
+.sheetwrap{transition:transform .15s ease}
 @keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}
 .sheet h2{margin:0 0 4px;font-size:20px;font-weight:900;letter-spacing:-.02em}
 .sheet .meta{color:var(--muted);font-size:12.5px;margin:0 0 16px}
@@ -449,17 +453,17 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 
 /* 랭킹 탭 — 크루/코스 두 칸 전환 */
 .crewtoggle{display:flex;background:var(--surface);border-radius:13px;padding:3px;margin-bottom:16px}
-.crewtoggle button{flex:1;min-height:40px;border-radius:10px;font-weight:700;font-size:14.5px;color:var(--muted)}
+.crewtoggle button{flex:1;min-height:44px;border-radius:10px;font-weight:700;font-size:14.5px;color:var(--muted)}
 .crewtoggle button[aria-selected="true"]{background:var(--act-bg);color:var(--act-fg)}
 
-/* 메달 받침대 — 가운데(2번째)가 위로, 겹치게 */
-.medalpodium{display:flex;justify-content:center;align-items:flex-end;margin-bottom:18px}
+/* 메달 받침대 — 가운데(2번째)가 "위로 솟는" 게 아니라 겹칠 때 앞에 옴(검수 피드백: translateY
+ * 금지, z-index만). 그림은 CrewEmpty.tsx/CrewInvite.tsx에서 모두 1단계로 씁니다. */
+.medalpodium{display:flex;justify-content:center;align-items:center;margin-bottom:14px}
 .medalpodium img{display:block;margin-left:-12px}
 .medalpodium img:first-child{margin-left:0}
-.medalpodium img:nth-child(2){transform:translateY(-14px);position:relative;z-index:1}
+.medalpodium img:nth-child(2){position:relative;z-index:1}
 .medalpodium.sm img{margin-left:-11px}
 .medalpodium.sm img:first-child{margin-left:0}
-.medalpodium.sm img:nth-child(2){transform:translateY(-12px)}
 
 /* 크루가 없을 때(2번 화면) */
 .crewempty{text-align:center;padding:30px 0 4px}
@@ -467,7 +471,7 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .crewempty p{color:var(--muted);font-size:14px;margin:0 0 22px;line-height:1.5}
 .crewempty .btn{margin-bottom:22px}
 .crewpaste{background:var(--surface);border-radius:18px;padding:16px 14px;text-align:left}
-.crewpaste .t{font-weight:700;font-size:15px;margin:0 0 2px}
+.crewpaste .t{color:var(--fg);font-weight:700;font-size:15px;margin:0 0 2px}
 .crewpaste .d{color:var(--muted);font-size:14px;margin:0 0 12px;line-height:1.5}
 .crewpaste input{display:block;width:100%;height:50px;border-radius:14px;background:var(--bg);
   border:1.5px solid var(--line);padding:0 14px;font-size:16px;font-weight:600;color:var(--fg);
@@ -479,42 +483,57 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .crewpaste .msg.bad{color:var(--err)}
 .crewpaste .btn{width:100%;margin-top:12px}
 
-/* 크루 이름·닉네임 입력(만들기 시트 등) */
+/* 크루 이름·닉네임 입력(만들기 시트 등) — 라벨은 늘 왼쪽 정렬(검수 피드백: 가운데 정렬된
+ * 화면 안에 있어도 라벨만은 왼쪽으로, 칸과 6px). */
+.field.crew label{text-align:left;margin-bottom:6px}
 .field.crew input{height:54px;border-radius:14px;border-width:1.5px;padding:0 14px;font-size:16px}
 .field.crew input.bad{border-color:var(--err)}
 .field.crew input:focus{border-color:var(--fg)}
 .field.crew .cnt{float:right;font-weight:400;color:var(--muted);font-size:13px}
 .field.crew .cnt.bad{color:var(--err)}
-.field.crew .msg{font-size:14px;font-weight:600;color:var(--err);margin:6px 2px 0}
-.field.crew .hint{font-size:13px;color:var(--muted);margin:6px 2px 0}
+.field.crew .msg{font-size:14px;font-weight:600;color:var(--err);margin:6px 2px 0;text-align:left}
+.field.crew .hint{font-size:13px;color:var(--muted);margin:6px 2px 0;text-align:left}
+/* 만들기 시트의 그 밖의(이름·닉네임 칸에 안 붙는) 오류 문구 — 기존 .err(색은 --warn, 주황
+ * 계열)와는 다른 색이라 새 이름을 둡니다(검수 피드백). */
+.crewerr{font-size:14px;font-weight:600;color:var(--err);margin:10px 2px}
 
 /* 크루 만들기 시트 — 만든 뒤 상태 */
 .crewdone .box{background:var(--surface);border-radius:14px;padding:14px;display:flex;align-items:center;gap:10px;margin:14px 0 8px}
+.crewdone .box svg{flex:none;color:var(--muted)}
 .crewdone .box span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;font-weight:600}
+.crewdone .btn.ghost svg,.crewinapp .btn.ghost svg,.crewinvite .pwaline button svg{vertical-align:-3px;margin-right:6px}
 .crewdone .hint{color:var(--muted);font-size:13px;margin:0 0 18px}
 .crewdone .row{display:flex;flex-direction:column;gap:10px}
 .crewdone .later{align-self:center;color:var(--muted);font-size:14.5px;font-weight:700;min-height:44px;padding:0 10px}
 
-/* 초대받은 사람 화면(4번)/인앱브라우저(5번)/예외(8번) — 전체 화면, 아래 메뉴 없음 */
-.app:has(>.crewfull){padding-block:0}
+/* 초대받은 사람 화면(4번)/인앱브라우저(5번)/예외(8번) — 전체 화면, 아래 메뉴 없음. 좌우
+ * 여백은 여기(.crewfull) 한 곳에서만 20px를 줍니다 — .app이 따로 18px를 더하면 36px가
+ * 되어버려서(검수 피드백), 이 라우트에서는 .app 쪽 패딩을 전부 0으로 지웁니다. */
+.app:has(>.crewfull){padding:0}
 .crewfull{min-height:100dvh;display:flex;flex-direction:column;
-  padding:max(18px,env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px))
-    max(22px,env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px))}
+  padding:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px))
+    max(22px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
 .crewfull .x{align-self:flex-end;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px}
-.crewinvite{text-align:center;padding-top:4px}
+/* 글자 로고는 왼쪽 정렬(검수 피드백: 가운데 정렬이 아님) — .crewfull이 flex 세로축이라
+ * align-items 기본값(stretch)을 두면 로고 svg가 폭 전체로 늘어나 가운데로 보이므로, 로고만
+ * 원래 크기(flex-start)로 되돌립니다. */
+.crewfull .logo{align-self:flex-start;margin-bottom:23px}
+.crewinvite{text-align:center}
 .crewinvite .tag{color:var(--muted);font-size:14px;font-weight:600;margin:0 0 4px}
 .crewinvite h1{font-size:28px;font-weight:900;margin:0 0 4px}
-.crewinvite .cnt{color:var(--muted);font-size:15px;font-weight:600;margin:0 0 20px}
-.crewinvite .info{background:var(--surface);border-radius:16px;padding:14px;text-align:left;margin-bottom:18px}
-.crewinvite .info .t{font-size:15px;font-weight:700;margin:0 0 8px}
-.crewinvite .info .i{display:flex;gap:8px;font-size:14px;margin-bottom:4px;align-items:flex-start}
+.crewinvite .cnt{color:var(--muted);font-size:15px;font-weight:600;margin:0 0 14px}
+.crewinvite .info{background:var(--surface);border-radius:16px;padding:12px;text-align:left;margin-bottom:16px}
+.crewinvite .info .t{font-size:15px;font-weight:700;margin:0 0 6px}
+.crewinvite .info .i{display:flex;gap:8px;font-size:14px;margin:0 0 25px;align-items:flex-start}
+.crewinvite .info .i:last-child{margin-bottom:0}
+.crewinvite .info .i svg{flex:none;margin-top:1px}
 .crewinvite .info .i.yes{color:var(--fg)}
 .crewinvite .info .i.no{color:var(--muted)}
 .crewinvite .nickfixed{height:54px;border-radius:14px;background:var(--surface);display:flex;align-items:center;padding:0 14px;font-size:16px;font-weight:700}
 .crewinvite .hint{color:var(--muted);font-size:13px;margin:6px 2px 0;text-align:left}
 .crewinvite .join{width:100%;min-height:54px;border-radius:16px;background:var(--brand);color:var(--ink);font-weight:800;font-size:16px;margin-top:6px}
 .crewinvite .join[aria-disabled="true"]{background:var(--surface-2);color:var(--muted)}
-.crewinvite .pwaline{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;text-align:center}
+.crewinvite .pwaline{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;text-align:center}
 .crewinvite .pwaline p{color:var(--muted);font-size:13px;margin:0 0 6px}
 .crewinvite .pwaline button{min-height:44px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
 .crewinvite .spacer{flex:1;min-height:20px}
