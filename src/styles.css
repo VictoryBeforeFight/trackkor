@@ -576,9 +576,9 @@ h1.view{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
 .crewtodo .t{font-size:15px;font-weight:700;margin:0}
 .crewtodo .d{font-size:14px;color:var(--muted);margin-bottom:0}
 .crewtodo .fine{font-size:13px;color:var(--muted);margin-bottom:0}
-.crewtodo .row{display:flex;align-items:center;gap:6px}
-.crewtodo .row .btn{flex:none}
-.crewtodo .later{color:var(--muted);font-size:14.5px;font-weight:700;min-height:44px;padding:0 10px}
+.crewtodo .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.crewtodo .row .btn{flex:none;width:auto}
+.crewtodo .later{flex:none;color:var(--muted);font-size:14.5px;font-weight:700;min-height:44px;padding:0 10px}
 .crewbtnrow{display:flex;gap:10px}
 .crewbtnrow .btn{flex:1;min-height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
 .tierdistsec .fine{font-size:13px;font-weight:400;color:var(--muted);margin:10px 0 0}

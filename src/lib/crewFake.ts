@@ -15,8 +15,8 @@
 import type { AuthState } from "./storage";
 import type { EnsureTokenResult } from "./supabase";
 import {
-  crewNameError, crewNicknameError, getCrewLinkConfirmed,
-  type CrewErrorCode, type CrewMember, type CrewPreview, type CrewState, type LinkEmailResult,
+  crewNameError, crewNicknameError, getCrewLinkConfirmed, isAnonymousSession,
+  type CheckEmailLinkResult, type CrewErrorCode, type CrewMember, type CrewPreview, type CrewState, type LinkEmailResult,
 } from "./crew";
 
 /* ---------- 상태 ---------- */
@@ -439,4 +439,10 @@ export function crewFakeForceRefresh(A: AuthState): Promise<EnsureTokenResult> {
     return Promise.resolve({ ok: true, A: { ...A, token: fakeJwt({ sub: A.uid, is_anonymous: false }) } });
   }
   return Promise.resolve({ ok: true, A });
+}
+/** checkEmailLinkConfirmed(crew.ts)의 가짜 버전 — crewFakeForceRefresh를 그대로 감싸서
+ * 같은 모양({ok, A, confirmed})으로 돌려줍니다. 가짜 서버에는 실제로 쓰는 갱신 토큰이
+ * 없으니 GET 확인 단계를 따로 흉내낼 필요가 없습니다. */
+export function crewFakeCheckEmailLinkConfirmed(A: AuthState): Promise<CheckEmailLinkResult> {
+  return crewFakeForceRefresh(A).then((r) => (r.ok ? { ok: true, A: r.A, confirmed: !isAnonymousSession(r.A) } : { ok: false }));
 }

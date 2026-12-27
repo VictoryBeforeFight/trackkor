@@ -1,14 +1,17 @@
 import { useRef, useState } from "react";
 import { sendMagicLink } from "../lib/supabase";
+import { saveEmailLinkSent } from "../lib/storage";
 import { isAnonymousSession, linkEmailToAnonymous, sendLoginMail, type LinkEmailResult } from "../lib/crewClient";
 import Sheet from "../components/Sheet";
 import { useApp } from "../state/AppContext";
 
 /** 익명 사용자에게 보여줄 메일 연결 실패 사유 — crewErrorMessage(crewMessages.ts)는 크루
- * 만들기·참여 화면용 코드 집합이라 email_exists/auth_required를 모르므로 따로 둡니다. */
+ * 만들기·참여 화면용 코드 집합이라 email_exists/invalid_email/auth_required를 모르므로
+ * 따로 둡니다. */
 function linkErrMessage(reason: Exclude<LinkEmailResult, { ok: true }>["reason"]): string {
   if (reason === "offline") return "인터넷에 연결한 뒤 다시 해 주세요.";
   if (reason === "rate_limited") return "요청이 너무 많아요. 잠시 후 다시 해 주세요.";
+  if (reason === "invalid_email") return "메일 주소를 확인해 주세요.";
   if (reason === "auth_required") return "다시 로그인해 주세요.";
   return "잠시 후 다시 시도해 주세요.";
 }
@@ -47,15 +50,19 @@ export default function AuthSheet() {
     // 익명 사용자 — "연결"일 뿐, 메일의 링크를 누르기 전까지는 여전히 익명입니다(SPEC D3).
     linkEmailToAnonymous(A, addr).then((r) => {
       if (r.ok) {
+        if (A.uid) saveEmailLinkSent(A.uid);
         setOk("메일을 보냈어요. 메일의 링크를 누른 뒤 여기로 돌아와 주세요.");
         setBtnLabel("메일 확인해 주세요");
         return;
       }
       if (r.reason === "email_exists") {
-        // 이미 다른 계정이 쓰는 메일 — 크루가 있으면 "로그인하면 나가게 된다"를 알리는
-        // 확인 창을 거치고, 없으면(잃을 게 없으니) 바로 로그인 메일을 보냅니다.
-        const crew = crewLoad.k === "ok" ? crewLoad.crew : null;
-        if (crew) {
+        // 이미 다른 계정이 쓰는 메일 — 크루가 있는지 "확실히 알 때"만(불러오는 중이거나
+        // 조회 자체가 실패했으면 모르는 것이지 없는 게 아님 — D3 재검수 4번) 확인 창을
+        // 건너뛰고 바로 로그인 메일을 보냅니다. 그 외(크루가 있음/모름)에는 전부 "로그인하면
+        // 나가게 된다"를 알리는 확인 창을 거칩니다(크루 없이도 뜰 수 있음).
+        const confirmedNoCrew = crewLoad.k === "ok" && !crewLoad.crew;
+        if (!confirmedNoCrew) {
+          const crew = crewLoad.k === "ok" ? (crewLoad.crew ?? undefined) : undefined;
           closeSheet();
           openSheet({ type: "crewConfirm", crew, action: "loginAsEmail", email: addr });
           return;

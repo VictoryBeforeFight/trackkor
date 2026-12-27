@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AppStorage, AuthState, Race, clearPendingAnonLeave, didLoadStorageFail, loadAuth, loadPendingAnonLeave,
-  loadStorage, saveAuth, saveStorage, seed as seedStorage,
+  AKEY, AppStorage, AuthState, Race, clearEmailLinkSent, clearPendingAnonLeave, clearPendingRelogin,
+  didLoadStorageFail, loadAuth, loadEmailLinkSent, loadPendingAnonLeave, loadPendingRelogin, loadStorage,
+  saveAuth, saveAuthIfUnchanged, saveEmailLinkSent, savePendingAnonLeave, saveStorage, seed as seedStorage,
 } from "../lib/storage";
 import { Run, computeTier, gradeRank } from "../lib/tier";
 import { allSeasonsWithRuns, seasonFinaleDue, type Season } from "../lib/season";
@@ -12,10 +13,12 @@ import {
 } from "../lib/supabase";
 import { trackTier } from "../lib/analytics";
 import {
-  clearTierReportState, crewBackendMode, crewErrorCode, crewGet, crewLeave, crewSetTier, decideTierReport,
-  ensureCrewDemoReady, forceRefreshSession, getCrewDemoFault, isAnonymousSession, isCrewFeatureOn,
-  isDemoAuthState, loadTierReportState, saveTierReportState, shouldAttemptTierReport, shouldCleanupOldAnonCrew,
-  tierReportPayload, type CrewMember, type CrewState, type TierReportAttempt, type TierReportState,
+  checkEmailLinkConfirmed as crewCheckEmailLinkConfirmed, clearTierReportState, crewBackendMode, crewErrorCode,
+  crewGet, crewLeave, crewSetTier, decideTierReport, emailLinkSentRecently, ensureCrewDemoReady,
+  getCrewDemoFault, isAnonymousSession, isCrewFeatureOn, isDemoAuthState, isPendingAnonLeaveExpired,
+  loadTierReportState, pendingAnonCleanupOutcome, saveTierReportState, shouldAttemptTierReport,
+  shouldCleanupOldAnonCrew, shouldClearSelfConfirmedPendingLeave, tierReportPayload,
+  type CrewMember, type CrewState, type TierReportAttempt, type TierReportState,
 } from "../lib/crewClient";
 import { isLoggedOut } from "../lib/screenStates";
 
@@ -51,7 +54,7 @@ export type SheetState =
   | { type: "crewCreate" }
   | { type: "crewMenu"; crew: CrewState }
   | { type: "crewRename"; crew: CrewState }
-  | { type: "crewConfirm"; crew: CrewState; action: "delete" | "leave" | "regenInvite" | "loginAsEmail"; email?: string }
+  | { type: "crewConfirm"; crew?: CrewState; action: "delete" | "leave" | "regenInvite" | "loginAsEmail"; email?: string }
   | { type: "crewKickList"; crew: CrewState }
   | { type: "crewKickConfirm"; crew: CrewState; member: CrewMember }
   | null;
@@ -179,8 +182,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const mutateA = useCallback((fn: (a: AuthState) => AuthState) => {
     setA((prev) => {
       const next = fn(prev);
-      saveAuthUnlessDemo(next);
-      return next;
+      if (isDemoAuthState(next)) return next;
+      // 쓰기 직전에 저장소를 다시 읽어, 그 사이 다른 탭이 이미 새 로그인을 저장해 뒀으면
+      // (우리가 들고 있던 prev.refresh와 지금 저장소의 refresh가 다르면) 이 변경을 버리고
+      // 저장소의 값을 그대로 받아들입니다(D3 재검수 1번) — 안 그러면 백그라운드 갱신 결과가
+      // 다른 탭의 새 로그인을 덮어씁니다.
+      return saveAuthIfUnchanged(prev.refresh, next);
     });
   }, []);
 
@@ -241,20 +248,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [A.uid]);
 
-  // 익명 → 메일(이미 쓰는 메일로 재로그인) 전환(D3) — uid가 실제로 바뀐 걸 보면, 쌓아 둔
-  // 옛(익명) 세션으로 crew_leave를 한 번 부릅니다. 메일의 링크는 다른 탭/창에서 열릴 수
-  // 있어 메모리가 아니라 저장소(track_pending_anon_leave_v1)를 봅니다. 실패해도 새 로그인은
-  // 그대로 두고(SPEC), 성공/실패 상관없이 쌓아 둔 값은 지웁니다 — 안 지우면 다음 부팅 때
-  // 이미 죽은 옛 토큰으로 또 시도합니다.
+  // 익명 → 메일(이미 쓰는 메일로 재로그인) 전환(D3, 재검수로 재설계) — uid가 실제로 바뀐
+  // 걸 보면, 쌓아 둔 옛(익명) 세션으로 crew_leave를 한 번 부릅니다. 크루 id를 아직 모르면
+  // (전환되던 그 순간엔 안 물어봤으므로) crew_get으로 먼저 알아내고 저장해 둡니다. 인터넷
+  // 끊김/429/5xx면 지우지 않고 다음 실행 때(uid가 또 바뀌거나 앱을 다시 열 때) 다시
+  // 시도하되, 7일이 지나면 포기합니다. 쌓아 둔 옛 uid가 사실 "지금 나"면(같은 익명 사용자가
+  // 스스로 메일을 연결해 끝낸 경우) 나갈 대상이 아니므로 지우기만 합니다.
   useEffect(() => {
     const pending = loadPendingAnonLeave();
     if (!pending) return;
-    if (!shouldCleanupOldAnonCrew(pending.oldUid, A.uid, isAnonymousSession(A))) return;
+    if (isPendingAnonLeaveExpired(pending.firstAttemptAt, Date.now())) { clearPendingAnonLeave(); return; }
+    const anon = isAnonymousSession(A);
+    if (shouldClearSelfConfirmedPendingLeave(pending.oldUid, A.uid, anon)) { clearPendingAnonLeave(); return; }
+    if (!shouldCleanupOldAnonCrew(pending.oldUid, A.uid, anon)) return; // 아직 전환이 안 보임 — 다음 기회에
     const oldA: AuthState = { token: pending.oldToken, refresh: pending.oldRefresh, exp: pending.oldExp, uid: pending.oldUid };
-    const p = getCrewDemoFault() === "relink_leave_fail" ? Promise.reject(new Error("server")) : crewLeave(oldA, pending.crewId);
-    p.catch(() => {}).finally(() => clearPendingAnonLeave());
+    const resolveCrewId: Promise<string | null> = pending.crewId
+      ? Promise.resolve(pending.crewId)
+      : crewGet(oldA).then((c) => {
+          if (c) savePendingAnonLeave({ ...pending, crewId: c.id });
+          return c ? c.id : null;
+        });
+    resolveCrewId
+      .then((crewId) => {
+        if (!crewId) { clearPendingAnonLeave(); return; } // 크루가 없었음 — 나갈 것도 없음
+        const leave = getCrewDemoFault() === "relink_leave_fail" ? Promise.reject(new Error("server")) : crewLeave(oldA, crewId);
+        return leave.then(
+          () => clearPendingAnonLeave(),
+          (e: unknown) => { if (pendingAnonCleanupOutcome(crewErrorCode(e)) === "clear") clearPendingAnonLeave(); },
+        );
+      })
+      .catch((e: unknown) => { if (pendingAnonCleanupOutcome(crewErrorCode(e)) === "clear") clearPendingAnonLeave(); });
+    // isAnonymousSession(A)도 deps에 둡니다 — 자기 자신이 메일을 연결해 끝내는 경우 uid는
+    // 안 바뀌고 is_anonymous만 바뀌므로, uid만 보면 이 effect가 다시 안 돕니다(재검수 6번).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [A.uid]);
+  }, [A.uid, isAnonymousSession(A)]);
 
   // 크루를 바꾸는 시트(이름 변경·삭제·나가기·내보내기·링크 다시 만들기·만들기)가 닫히면
   // 다시 받습니다.
@@ -390,6 +417,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [mutateA]);
 
+  // 다른 탭이 로그인 저장소(track_auth_v1)를 바꾸면 이 탭의 메모리도 바로 맞춥니다(D3
+  // 재검수 1번) — 안 그러면 이 탭이 들고 있는 옛 세션(예: 다른 탭에서 "이미 쓰는 메일"로
+  // 로그인하기 전의 익명 세션)으로 계속 갱신을 시도하다가, 그 결과가 다른 탭의 새 로그인을
+  // 덮어씁니다. 같은 탭에서의 변경은 storage 이벤트가 안 와서(브라우저 표준 동작) 영향
+  // 없습니다.
+  useEffect(() => {
+    function onStorage(e: StorageEvent) {
+      if (e.key !== AKEY) return;
+      let next: AuthState = {};
+      if (e.newValue) {
+        try { next = JSON.parse(e.newValue); } catch { return; }
+      }
+      setA(next);
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const openSheet = useCallback((s: SheetState) => setSheet(s), []);
   // 확인 창이 요청을 보내는 동안 잠그는 플래그 — 그동안은 바깥 누르기/Escape/"취소"로도
   // 못 닫게 해야 합니다(검수 피드백: 삭제 요청 중 취소를 눌러도 삭제가 그대로 됨). ref라서
@@ -451,19 +496,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [COURSES, courseSlug, loadCourseCached]);
   afterRankRef.current = afterRank;
 
-  // 메일 연결(D3) — 익명 사용자가 앱으로 돌아왔을 때(visibilitychange) 세션을 강제로 새로
-  // 받아서 메일의 링크를 눌렀는지 확인합니다. forceRefreshSession이 ensureToken의 중복방지
-  // 캐시를 그대로 거치므로 동시에 두 번 갱신되지 않습니다(SPEC). 가짜 세션은 아무 효과가
-  // 없어 안전하게 항상 호출해도 됩니다(실제 서버가 아니면 isAnonymousSession이 false인
-  // 세션에선 아예 호출되지 않음).
+  // 메일 연결(D3, 재검수로 재설계) — 익명 사용자가 앱으로 돌아왔을 때(visibilitychange)
+  // 메일의 링크를 눌렀는지 확인합니다. 저장소를 먼저 읽어서, 다른 탭이 이미 로그인/연결을
+  // 끝내 놓았으면(메모리가 아직 그 전 값일 수 있음) 그 값부터 메모리에 반영하고 이번엔
+  // 더 하지 않습니다. 메일을 보낸 적이 있고(24시간 안) 아직 익명일 때만, GET으로 먼저
+  // 물어서(갱신 토큰을 안 씀) 실제로 바뀌었을 때만 한 번 갱신합니다 — 안 그러면 돌아올
+  // 때마다 갱신 토큰을 써서(재검수 2번) 두 탭이 동시에 쓰면 세션이 끊길 수 있습니다.
   const checkEmailLinkConfirmed = useCallback(() => {
     if (!isCrewFeatureOn()) return;
-    const cur = aRef.current;
-    if (!isAnonymousSession(cur)) return;
-    forceRefreshSession(cur).then((r) => {
-      if (!r.ok) return; // 오프라인 등 — 다음 visibilitychange에 다시 봄
-      if (isAnonymousSession(r.A)) return; // 아직 링크를 안 눌렀음 — 조용히 넘어감
-      mutateA(() => r.A);
+    const stored = loadAuth();
+    const mem = aRef.current;
+    if (stored.token !== mem.token || stored.refresh !== mem.refresh || stored.uid !== mem.uid) {
+      setA(stored);
+      return;
+    }
+    const cur = stored;
+    if (!isAnonymousSession(cur) || !cur.uid) return;
+    if (!emailLinkSentRecently(loadEmailLinkSent(), cur.uid, Date.now())) return;
+    crewCheckEmailLinkConfirmed(cur).then((r) => {
+      if (!r.ok || !r.confirmed) return; // 오프라인/아직 안 눌렀음 — 다음 visibilitychange에 다시 봄
+      mutateA((c) => (c.refresh === cur.refresh ? r.A : c)); // 그 사이 바뀌었으면 버림
+      clearEmailLinkSent();
       showToast("메일을 연결했어요.");
     }).catch(() => {});
   }, [mutateA, showToast]);
@@ -568,6 +621,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setA(next);
     saveAuth(next);
     setBOARD(null);
+    // 로그아웃하면 쌓아 둔 재로그인/나가기 표시도 지웁니다(D3 재검수 6번) — 안 지우면
+    // 나중에 이 기기에서 다른 계정으로 로그인했을 때, 그 계정이 엉뚱하게 옛 크루에서
+    // 나가게 될 수 있습니다.
+    clearPendingRelogin();
+    clearPendingAnonLeave();
+    clearEmailLinkSent();
   }, []);
 
   const maybeShowTierUp = useCallback(
@@ -641,6 +700,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     bootedRef.current = true;
     const { A: a2, shouldLoadMe } = SB_ON ? consumeHash(A) : { A, shouldLoadMe: false };
     if (a2 !== A) {
+      // 메일의 링크가 "이미 쓰는 메일로 로그인" 중 다른 탭/창에서 열렸을 수 있어, 이 전환이
+      // 그 재로그인 때문인지는 저장소의 표시(track_pending_relogin_v1)로만 압니다(D3
+      // 재검수 5번) — 그 표시가 이 탭이 방금 읽은 옛(익명) uid와 맞을 때만, "세션이 바뀌기
+      // 직전" 그 세션(=여기 A, 이 탭이 부팅 때 저장소에서 읽은 가장 신선한 값)을 그대로
+      // 옮겨 담습니다. uid가 실제로 바뀌었을 때만 의미가 있고(같은 uid면 스스로 메일을
+      // 연결해 끝낸 것이지 재로그인이 아님), 그 경우의 정리는 shouldClearSelfConfirmedPendingLeave가 맡습니다.
+      if (a2.uid && a2.uid !== A.uid) {
+        const relogin = loadPendingRelogin();
+        if (relogin && relogin.oldUid === A.uid && isAnonymousSession(A) && A.token && A.refresh && A.exp) {
+          savePendingAnonLeave({ oldUid: A.uid, oldToken: A.token, oldRefresh: A.refresh, oldExp: A.exp, firstAttemptAt: Date.now() });
+          clearPendingRelogin();
+        }
+      }
       setA(a2);
       saveAuth(a2);
       // consumeHash가 history.replaceState로 #best로 바꿨지만 replaceState는

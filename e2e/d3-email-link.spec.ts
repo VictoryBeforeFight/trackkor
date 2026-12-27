@@ -44,6 +44,10 @@ test("1) 메일 보냄 — 익명 사용자가 크루 화면의 '메일 연결�
 
 test("2) 연결 완료 — 앱으로 돌아오면(visibilitychange) 메일을 연결했다는 알림이 뜸", async ({ page }) => {
   await page.addInitScript(seedAnonAuth, "anon-2");
+  // D3 재검수 2번: 메일을 보낸 적이 있다는 표시(24시간 안)가 있어야만 확인합니다.
+  await page.addInitScript(() => {
+    localStorage.setItem("track_email_link_sent_v1", JSON.stringify({ uid: "anon-2", sentAt: Date.now() }));
+  });
   await page.goto("/?crewDemo=solo-with-tier&crewLinkConfirmed=1#best");
   await openCrewTab(page);
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -72,9 +76,13 @@ test("3) 이미 쓰는 메일 + 크루 있음 — '이 메일로 로그인할까
   await expect(page.locator(".confirm h3", { hasText: "이 메일로 로그인할까요?" })).toBeVisible();
   await page.locator(".confirm button", { hasText: "로그인" }).click();
   await expect(page.locator(".toast")).toContainText("메일을 보냈어요");
+  // D3 재검수 5번: 보내는 시점엔 옛 uid 표시만 남기고(가벼운 "로그인 예정" 표시), 세션 전체는
+  // 아직 담지 않습니다 — 실제 캡처는 메일의 링크를 눌러 세션이 바뀌는 그 순간(consumeHash)에.
+  const relogin = await page.evaluate(() => localStorage.getItem("track_pending_relogin_v1"));
+  expect(relogin).not.toBeNull();
+  expect(JSON.parse(relogin!).oldUid).toBe("anon-3");
   const pending = await page.evaluate(() => localStorage.getItem("track_pending_anon_leave_v1"));
-  expect(pending).not.toBeNull();
-  expect(JSON.parse(pending!).oldUid).toBe("anon-3");
+  expect(pending).toBeNull();
 });
 
 test("4) 이미 쓰는 메일 + 크루 없음 — 확인 창 없이 바로 로그인 메일을 보냄", async ({ page }) => {
@@ -83,7 +91,8 @@ test("4) 이미 쓰는 메일 + 크루 없음 — 확인 창 없이 바로 로�
   // 로그인 메일을 보내야 합니다(확인 창을 거치지 않음) — 메일 연결은 내 정보 탭에서 엽니다.
   await page.goto("/?crewDemo=none&crewFault=email_exists#me");
   await page.locator("button", { hasText: "로그인과 기록 보관" }).click();
-  await expect(page.locator(".sheetwrap h2", { hasText: "크루에 참여 중" })).toBeVisible();
+  // D3 재검수 9번: 크루가 없으니(crewDemo=none) 제목도 "메일 연결하기"여야 함.
+  await expect(page.locator(".sheetwrap h2", { hasText: "메일 연결하기" })).toBeVisible();
   await page.locator("button", { hasText: "메일 연결하기" }).click();
   await page.fill("#aEmail", "taken@example.com");
   await page.locator("button[type=submit]").click();
@@ -111,12 +120,12 @@ test("5) 요청이 너무 많음 / 인터넷 끊김 — 각각의 안내 문구�
   await expect(page.locator(".err")).toContainText("인터넷");
 });
 
-test("6) 옛 크루 나가기 실패 — 실패해도 새 로그인은 그대로 유지되고, 쌓아 둔 값은 지워짐", async ({ page }) => {
+test("6) 옛 크루 나가기 실패 — 새 로그인은 그대로 유지되고, 쌓아 둔 값은 남아 다음에 다시 시도함(D3 재검수 5번)", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("track_crew_on", "1");
     localStorage.setItem(
       "track_pending_anon_leave_v1",
-      JSON.stringify({ oldUid: "anon-old", oldToken: "t", oldRefresh: "r", oldExp: Date.now() + 1000, crewId: "c1" }),
+      JSON.stringify({ oldUid: "anon-old", oldToken: "t", oldRefresh: "r", oldExp: Date.now() + 1000, crewId: "c1", firstAttemptAt: Date.now() }),
     );
     localStorage.setItem(
       "track_auth_v1",
@@ -125,8 +134,10 @@ test("6) 옛 크루 나가기 실패 — 실패해도 새 로그인은 그대로
   });
   await page.goto("/?crewDemo=normal&crewFault=relink_leave_fail#me");
   await page.waitForTimeout(300);
+  // 재검수 5번: 실패(서버 오류류)는 인터넷 끊김/429/5xx와 같은 취급 — 지우지 않고 남겨서
+  // 다음 실행 때(최대 7일) 다시 시도합니다.
   const pending = await page.evaluate(() => localStorage.getItem("track_pending_anon_leave_v1"));
-  expect(pending).toBeNull(); // 실패해도 지워짐(다음 부팅 때 또 시도하지 않음)
+  expect(pending).not.toBeNull();
   const auth = await page.evaluate(() => JSON.parse(localStorage.getItem("track_auth_v1") || "{}"));
   expect(auth.uid).toBe("mail-uid-1"); // 새 로그인은 그대로 유지됨
 });
@@ -142,6 +153,23 @@ test("크루 화면의 '메일을 연결해 두세요' 상자 — '나중에'를
   await openCrewTab(page);
   await expect(page.locator(".crewtodo", { hasText: "메일을 연결해 두세요" })).toHaveCount(0);
 });
+
+for (const width of [320, 390]) {
+  test(`'나중에' 버튼이 ${width}px에서도 상자 밖으로 밀려 잘리지 않음(D3 재검수 8번)`, async ({ page }) => {
+    // click()은 스크롤해서 눌러 버려 가로 넘침을 못 잡으므로, 스크롤 없이 지금 뷰포트 안의
+    // 실제 위치(boundingBox)를 직접 봅니다.
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(seedAnonAuth, `anon-later-${width}`);
+    await page.goto("/?crewDemo=solo-with-tier#best");
+    await openCrewTab(page);
+    const later = page.locator(".crewtodo .later", { hasText: "나중에" });
+    await expect(later).toBeVisible();
+    const box = await later.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+  });
+}
 
 test("프로필 창(익명) — 로그아웃 버튼이 없고 '메일 연결하기'만 있음", async ({ page }) => {
   await page.addInitScript(seedAnonAuth, "anon-profile");
@@ -170,4 +198,23 @@ test("7) [필수] 새 기기(로컬 기록 없음) + 메일이 이미 연결된 
   await expect(page.locator(".crewhead h2")).toHaveText("불금러닝");
   await expect(page.locator(".tierdist")).toBeVisible();
   await expect(page.locator(".crewsection .h", { hasText: "크루원" })).toBeVisible();
+});
+
+test("7-1) 새 기기 + crewReport=1 — 기록이 없어도 내 티어를 지우거나 보고하지 않음", async ({ page }) => {
+  // 티어 보고 로직이 실제로 돌아가게(crewReport=1) 켜 놓고도, 로컬 기록이 아예 없는 새
+  // 기기에서 보고가 0번이어야 합니다 — shouldAttemptTierReport가 꺼져 있을 때(다른
+  // 테스트들의 기본값)는 이 경로 자체가 안 돌아 이 문제를 못 잡았습니다.
+  await page.addInitScript(() => {
+    localStorage.setItem("track_crew_on", "1");
+    localStorage.setItem(
+      "track_auth_v1",
+      JSON.stringify({ token: "fake.jwt.token", refresh: "r-newdevice2", exp: Date.now() + 3600000, uid: "mail-uid-3" }),
+    );
+  });
+  await page.goto("/?crewDemo=normal&crewReport=1#best");
+  await page.waitForTimeout(300);
+  const calls = await page.evaluate(() => (window as any).__CREW_FAKE_SET_TIER_CALLS__ || 0);
+  expect(calls).toBe(0);
+  await openCrewTab(page);
+  await expect(page.locator(".crewhead h2")).toHaveText("불금러닝");
 });

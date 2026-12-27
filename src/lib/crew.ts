@@ -3,8 +3,11 @@
  * 직접 import하지 않습니다. supabase/docs/crew-server.md의 설계를 그대로 따릅니다. */
 import { addD, iso, parseD } from "./date";
 import { computeTier, type Gender, type Run } from "./tier";
-import type { AuthState } from "./storage";
-import { SB_KEY, ensureToken, jwtClaims, sbHead, sbJson, sbUrl, setSession, type EnsureTokenReason } from "./supabase";
+import type { AuthState, EmailLinkSent } from "./storage";
+import {
+  SB_KEY, ensureToken, forceRefreshToken, getUserIsAnonymous, jwtClaims, sbHead, sbJson, sbUrl, setSession,
+  type EnsureTokenReason, type EnsureTokenResult,
+} from "./supabase";
 
 /* ============================================================
  * 0. 크루 기능 스위치 — 기본 꺼짐.
@@ -26,8 +29,13 @@ export function isCrewFeatureOn(): boolean {
 /** 운영 킬스위치 — 운영 Supabase(rjotjnmdlhsiqrvkzgkr)에 크루 함수도 익명 로그인도 아직
  * 없으므로, 사용자가 운영 적용을 승인하기 전까지는 반드시 false로 둡니다. track_crew_on을
  * 켜서 화면을 검수하더라도 이 값이 false면 crewClient.ts가 항상 가짜 서버만 쓰게 해서,
- * 스위치를 잘못 켜고 배포해도 운영으로 요청이 나가지 않습니다. */
-export const CREW_SERVER_READY = false;
+ * 스위치를 잘못 켜고 배포해도 운영으로 요청이 나가지 않습니다.
+ * import.meta.env.MODE는 주소나 localStorage로 바꿀 수 없는, vite 빌드 때 정해지는 값이라
+ * 배포되는 코드에 런타임 스위치를 넣지 않고도 "실제 서버 코드(crew.ts)를 fetch만 가짜로
+ * 막고 시험하는" e2e 전용 빌드를 따로 만들 수 있습니다(D3 재검수 "시험" 요청 —
+ * npm run build:e2e-real, playwright.e2e-real.config.ts). 일반 빌드/개발/유닛테스트는
+ * 전부 "e2e-real"이 아니므로 늘 false입니다. */
+export const CREW_SERVER_READY = import.meta.env.MODE === "e2e-real";
 
 /** 주소에 ?crewDemo=<시나리오>가 있으면 그 값을 돌려줍니다 — track_crew_on이 켜져 있을
  * 때만 동작합니다(꺼져 있으면 아무나 주소만으로 가짜 크루 화면을 열 수 있으면 안 되므로).
@@ -315,10 +323,12 @@ export async function signInAnonymously(): Promise<SignInAnonymouslyResult> {
 }
 
 /** 메일 연결 결과 — signInAnonymously와 같은 non-throwing 모양(인증 자체의 상태 전환이라
- * crewRpc류의 "던지는" 관례 대신). email_exists는 이미 다른 계정이 쓰는 메일일 때만. */
+ * crewRpc류의 "던지는" 관례 대신). email_exists는 이미 다른 계정이 쓰는 메일일 때만(422의
+ * error_code/code가 정확히 그 값일 때만 — D3 재검수 3번). invalid_email은 주소 자체가
+ * 틀렸을 때(validation_failed/email_address_invalid). */
 export type LinkEmailResult =
   | { ok: true; A: AuthState }
-  | { ok: false; reason: "email_exists" | "offline" | "rate_limited" | "server" | "auth_required" };
+  | { ok: false; reason: "email_exists" | "invalid_email" | "offline" | "rate_limited" | "server" | "auth_required" };
 
 function ensureTokenReasonToLinkError(
   reason: EnsureTokenReason | undefined,
@@ -329,26 +339,69 @@ function ensureTokenReasonToLinkError(
   return "auth_required";
 }
 
+/** GoTrue가 PUT /auth/v1/user에 422(또는 400)로 답할 때, 그 응답의 error_code(없으면 code)를
+ * 보고 "이미 쓰는 메일"인지 "주소 자체가 틀림"인지 가립니다 — 둘 다 422로 올 수 있어서 상태
+ * 코드만으로는 구분이 안 됩니다(D3 재검수 3번: validation_failed도 "이미 쓰는 메일" 확인
+ * 창으로 잘못 뜨던 문제). 알 수 없는 코드는 "이미 쓰는 메일" 확인 창을 섣불리 띄우지 않도록
+ * server(일반 오류 문구)로 둡니다. */
+type LinkEmailErrorReason = Exclude<LinkEmailResult, { ok: true }>["reason"];
+function classifyLinkEmailError(status: number, body: any): LinkEmailErrorReason {
+  const code = (body && (body.error_code || body.code)) || "";
+  if (status === 429) return "rate_limited";
+  if (status === 422 || status === 400) {
+    if (code === "email_exists") return "email_exists";
+    if (code === "validation_failed" || code === "email_address_invalid") return "invalid_email";
+    return "server";
+  }
+  return "server";
+}
+
 /** PUT /auth/v1/user { email } — 익명 세션에 메일을 "연결"합니다. 메일의 링크를 누르기
  * 전까지는 여전히 익명 세션입니다(이 호출은 메일을 보낼 뿐, 로그인 전환이 아님 — SPEC D3).
- * 이미 다른 계정이 쓰는 메일이면 GoTrue가 422를 돌려줍니다(email_exists). */
+ * redirect_to를 sendMagicLink와 같은 모양으로 넣어야 메일의 링크가 이 앱으로 돌아옵니다
+ * (D3 재검수 7번 — 코드로만 확인된 누락, redirect_to가 없으면 GoTrue 기본값/오류 페이지로
+ * 갈 수 있음). */
 export function linkEmailToAnonymous(A: AuthState, email: string): Promise<LinkEmailResult> {
   return ensureToken(A).then(({ ok, A: a2, reason }) => {
     if (!ok) return { ok: false, reason: ensureTokenReasonToLinkError(reason) };
-    return fetch(sbUrl("/auth/v1/user"), {
+    const back = location.origin + location.pathname;
+    return fetch(sbUrl("/auth/v1/user?redirect_to=" + encodeURIComponent(back)), {
       method: "PUT",
       headers: sbHead(a2, true),
       body: JSON.stringify({ email }),
     }).then(
-      (res): LinkEmailResult => {
-        if (res.status === 422) return { ok: false, reason: "email_exists" };
-        if (res.status === 429) return { ok: false, reason: "rate_limited" };
-        if (!res.ok) return { ok: false, reason: "server" };
-        return { ok: true, A: a2 };
+      (res): Promise<LinkEmailResult> | LinkEmailResult => {
+        if (res.ok) return { ok: true, A: a2 };
+        return res.json().catch(() => null).then((j) => ({ ok: false, reason: classifyLinkEmailError(res.status, j) }));
       },
       (): LinkEmailResult => ({ ok: false, reason: "offline" }),
     );
   });
+}
+
+/** 메일 연결(링크)을 보낸 지 24시간이 지나지 않았는지 — 이 안에서만 앱으로 돌아올 때마다
+ * 서버에 확인합니다(D3 재검수 2번: 메일을 보낸 적이 없어도 돌아올 때마다 갱신 토큰을 쓰던
+ * 문제). uid가 다르면(다른 계정) 그 표시는 이 사람 것이 아니므로 무시합니다. */
+export function emailLinkSentRecently(sent: EmailLinkSent | null, uid: string, now: number): boolean {
+  return !!sent && sent.uid === uid && now - sent.sentAt < 24 * 3600 * 1000;
+}
+
+export type CheckEmailLinkResult = { ok: true; A: AuthState; confirmed: boolean } | { ok: false };
+/** 앱으로 돌아왔을 때(visibilitychange) "메일의 링크를 눌렀는지" 확인하는 실제 구현(D3
+ * 재검수 2번) — 갱신 토큰을 바로 쓰지 않고, 먼저 GET /auth/v1/user로 서버가 보는 지금의
+ * is_anonymous를 묻습니다. 아직 익명이면(아직 안 눌렀음) 갱신 없이 조용히 끝냅니다 — 여기서
+ * 갱신까지 하면 "앱으로 돌아올 때마다" 매번 갱신 토큰을 소모하게 됩니다. 이미 아니게
+ * 됐으면(눌렀음) 그때만 한 번 갱신해서, 화면이 쓸 새 access token(갱신된 is_anonymous
+ * 클레임)을 받아 둡니다. */
+export async function checkEmailLinkConfirmed(A: AuthState): Promise<CheckEmailLinkResult> {
+  const r = await getUserIsAnonymous(A);
+  if (!r.ok) return { ok: false };
+  if (!r.isAnonymous) {
+    const ref: EnsureTokenResult = await forceRefreshToken(A);
+    if (!ref.ok) return { ok: false };
+    return { ok: true, A: ref.A, confirmed: true };
+  }
+  return { ok: true, A, confirmed: false };
 }
 
 /** 재로그인(기존 계정으로) 뒤, 옛 익명 세션으로 crew_leave를 부를지 — uid가 실제로 바뀌었고
@@ -360,6 +413,33 @@ export function shouldCleanupOldAnonCrew(
   currentIsAnonymous: boolean,
 ): boolean {
   return !!pendingOldUid && !!currentUid && currentUid !== pendingOldUid && !currentIsAnonymous;
+}
+
+/** 쌓아 둔 옛 세션이 사실 "자기 자신"일 때(같은 uid가 메일 연결을 마쳐 더는 익명이 아니게
+ * 된 경우) — 나갈 대상이 아니라 그대로 둬야 하므로, 이때는 쌓아 둔 값을 지우기만 하고
+ * crew_leave는 부르지 않습니다(D3 재검수 6번: 전엔 이 경우를 안 다뤄서 나중에 다른 계정으로
+ * 로그인했을 때 엉뚱하게 그 계정이 나가게 될 수 있었음). */
+export function shouldClearSelfConfirmedPendingLeave(
+  pendingOldUid: string | undefined,
+  currentUid: string | undefined,
+  currentIsAnonymous: boolean,
+): boolean {
+  return !!pendingOldUid && !!currentUid && !currentIsAnonymous && currentUid === pendingOldUid;
+}
+
+/** 쌓아 둔 옛 크루 나가기를 지금 자리에 둘지(retry) 지울지(clear) — 인터넷 끊김/429/5xx는
+ * 연결 문제일 뿐이라 다음 실행 때 다시 시도하고, 그 외(성공, 이미 멤버가 아님, 크루 없음,
+ * 세션 만료)는 더 할 일이 없어 지웁니다(D3 재검수 5번). crew_get/crew_leave 둘 다 같은
+ * 코드 체계(CrewErrorCode)를 쓰므로 이 함수 하나로 both 단계를 판단합니다. */
+export function pendingAnonCleanupOutcome(code: "success" | CrewErrorCode): "retry" | "clear" {
+  if (code === "offline" || code === "rate_limited" || code === "server") return "retry";
+  return "clear";
+}
+
+/** 쌓아 둔 옛 크루 나가기를 얼마나 오래 재시도할지 — firstAttemptAt부터 7일이 지나면
+ * 더는 시도하지 않고 지웁니다(D3 재검수 5번, 영영 안 지워지는 일을 막는 안전장치). */
+export function isPendingAnonLeaveExpired(firstAttemptAt: number, now: number): boolean {
+  return now - firstAttemptAt > 7 * 24 * 3600 * 1000;
 }
 
 /** 크루 화면의 "메일을 연결해 두세요" 상자를 보여줄지(SPEC v1.4 §6) — 익명 사용자이고,

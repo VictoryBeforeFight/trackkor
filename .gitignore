@@ -2,6 +2,7 @@
 .env*
 node_modules
 dist
+dist-e2e-real
 tsconfig.tsbuildinfo
 test-results
 playwright-report

@@ -1,0 +1,277 @@
+/* D3(메일 연결) 재검수 — crew.ts/supabase.ts의 real 구현(가짜 서버가 아님)을 fetch만
+ * 가짜로 막고 시험합니다. `npm run test:e2e-real`로 돌립니다(playwright.e2e-real.config.ts,
+ * vite --mode e2e-real로 CREW_SERVER_READY만 이 빌드에서 true — src/lib/crew.ts 참고).
+ * 운영 Supabase(rjotjnmdlhsiqrvkzgkr)로는 어떤 요청도 실제로 나가면 안 되므로, 모든 요청을
+ * page.route로 가로막고(installGuard) 각 시험이 필요한 경로만 따로 답합니다 — 못 막은
+ * 요청은 500으로 답해 조용히 운영으로 새 나가지 않게 합니다.
+ *
+ * 1~6번은 기획 재검수(아래 번호와 그대로 대응):
+ *   1) 새 로그인이 옛 익명 세션에 덮임 — 같은 컨텍스트의 탭 두 개
+ *   2) 돌아올 때마다 갱신 토큰을 씀 — GET으로 먼저 확인, 바뀌었을 때만 한 번 갱신
+ *   3) 422를 전부 "이미 쓰는 메일"로 봄 — error_code로 구분
+ *   4) 크루 정보를 못 받았을 때 확인 없이 전송 — 크루 "확실히 없음"일 때만 건너뜀
+ *   5) 옛 크루 나가기에 쓰는 세션이 낡음 — consumeHash 때의 신선한 세션 + crew_get으로 크루 id
+ *   6) 나가기 정보가 안 지워짐 — 자기 자신이 메일 연결을 마치면 지움
+ */
+import { expect, test, type Page } from "@playwright/test";
+
+const SB_HOST = "https://rjotjnmdlhsiqrvkzgkr.supabase.co";
+
+function b64url(s: string): string {
+  return Buffer.from(s, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fakeJwt(payload: object): string {
+  return `h.${b64url(JSON.stringify(payload))}.s`;
+}
+
+/** 모든 요청을 가로막습니다 — 못 막은 경로는 500으로 답해, 실수로 운영 Supabase로 새
+ * 나가는 요청이 조용히 성공한 것처럼 보이지 않게 합니다. 이후 등록하는 route가 더
+ * 구체적인 경로를 먼저 받습니다(플레이라이트는 나중에 등록한 쪽을 먼저 봄). */
+async function installGuard(page: Page) {
+  await page.route(`${SB_HOST}/**`, (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "unmocked: " + route.request().url() }) }),
+  );
+}
+
+async function seed(page: Page, auth: Record<string, unknown>) {
+  await page.addInitScript((a) => {
+    localStorage.setItem("track_crew_on", "1");
+    localStorage.setItem("track_auth_v1", JSON.stringify(a));
+  }, auth);
+}
+
+function farExp() {
+  return Date.now() + 999999 * 1000;
+}
+
+function mockCrewGetNone(page: Page) {
+  return page.route(`${SB_HOST}/rest/v1/rpc/crew_get`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "null" }),
+  );
+}
+function mockCrewGetCrew(page: Page, crewId: string, members: unknown[] = []) {
+  return page.route(`${SB_HOST}/rest/v1/rpc/crew_get`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: crewId, name: "테스트크루", invite_token: "inv-1", next_leader_member_id: null, members }),
+    }),
+  );
+}
+function mockOtpOk(page: Page) {
+  return page.route(`${SB_HOST}/auth/v1/otp`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+}
+
+test("1) [필수] 새 로그인이 다른 탭에서 열려도, 이 탭이 들고 있던 옛 익명 세션으로 덮어쓰지 않음", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page1 = await context.newPage();
+  await installGuard(page1);
+  await seed(page1, { token: fakeJwt({ sub: "anon-1", is_anonymous: true }), refresh: "r-anon-1", exp: farExp(), uid: "anon-1" });
+  // 메일을 보낸 적이 있다는 표시가 있어도(그래서 checkEmailLinkConfirmed가 동작할 조건이라도)
+  // 저장소를 먼저 읽는 쪽이 먼저 걸려 GET조차 안 나가야 합니다.
+  await page1.addInitScript(() => {
+    localStorage.setItem("track_email_link_sent_v1", JSON.stringify({ uid: "anon-1", sentAt: Date.now() }));
+  });
+  let userGetCalls = 0;
+  await page1.route(`${SB_HOST}/auth/v1/user`, (route) => {
+    userGetCalls++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ is_anonymous: true }) });
+  });
+  await mockCrewGetNone(page1);
+  await page1.goto("/?#best");
+  await page1.waitForSelector(".tabs");
+
+  // 메일의 링크는 보통 새 탭에서 열립니다 — 같은 컨텍스트(저장소 공유)의 새 페이지로 흉내.
+  const page2 = await context.newPage();
+  await installGuard(page2);
+  await mockCrewGetNone(page2);
+  const mailToken = fakeJwt({ sub: "mail-9", is_anonymous: false });
+  await page2.goto(`/#access_token=${mailToken}&refresh_token=newref&expires_in=3600`);
+  await page2.waitForSelector(".tabs");
+  await expect.poll(async () => JSON.parse((await page1.evaluate(() => localStorage.getItem("track_auth_v1"))) || "{}").uid).toBe("mail-9");
+
+  // 원래 탭(page1)으로 "돌아와서" visibilitychange가 떠도, 이미 저장소가 mail-9로 바뀐 걸
+  // 알아채고 더는 건드리지 않아야 합니다(GET조차 다시 안 나감).
+  await page1.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page1.waitForTimeout(300);
+  const finalAuth = JSON.parse((await page1.evaluate(() => localStorage.getItem("track_auth_v1"))) || "{}");
+  expect(finalAuth.uid).toBe("mail-9"); // anon-1로 되돌아가지 않음
+  expect(userGetCalls).toBe(0); // 저장소가 먼저 걸려서 네트워크조차 안 탐
+
+  await context.close();
+});
+
+test("2) [필수] 앱으로 돌아올 때마다 갱신 토큰을 쓰지 않음 — GET으로 먼저 확인, 바뀌었을 때만 한 번 갱신", async ({ page }) => {
+  await installGuard(page);
+  await seed(page, { token: fakeJwt({ sub: "anon-2", is_anonymous: true }), refresh: "r-anon-2", exp: farExp(), uid: "anon-2" });
+  await page.addInitScript(() => {
+    localStorage.setItem("track_email_link_sent_v1", JSON.stringify({ uid: "anon-2", sentAt: Date.now() }));
+  });
+  await mockCrewGetNone(page);
+  let getCalls = 0;
+  let refreshCalls = 0;
+  let confirmed = false;
+  await page.route(`${SB_HOST}/auth/v1/user`, (route) => {
+    getCalls++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ is_anonymous: !confirmed }) });
+  });
+  const newToken = fakeJwt({ sub: "anon-2", is_anonymous: false });
+  await page.route(`${SB_HOST}/auth/v1/token*`, (route) => {
+    refreshCalls++;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ access_token: newToken, refresh_token: "r-anon-2-new", expires_in: 3600 }),
+    });
+  });
+  await page.goto("/?#best");
+  await page.waitForSelector(".tabs");
+
+  // 아직 안 눌렀을 때 3번 돌아와도 GET만 3번, 갱신은 0번.
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(150);
+  }
+  expect(getCalls).toBe(3);
+  expect(refreshCalls).toBe(0);
+
+  // 이제 눌렀다고 치고(is_anonymous:false) 4번째 돌아옴 — 이때 딱 한 번만 갱신.
+  confirmed = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForTimeout(150);
+  expect(refreshCalls).toBe(1);
+
+  // 그 뒤로 또 돌아와도(이미 익명이 아니므로) GET도 갱신도 더는 안 나감.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForTimeout(150);
+  expect(getCalls).toBe(4);
+  expect(refreshCalls).toBe(1);
+});
+
+test("3) 422여도 error_code가 email_exists가 아니면 '이미 쓰는 메일'로 보지 않음", async ({ page }) => {
+  await installGuard(page);
+  await seed(page, { token: fakeJwt({ sub: "anon-3", is_anonymous: true }), refresh: "r-anon-3", exp: farExp(), uid: "anon-3" });
+  await mockCrewGetNone(page);
+  await page.route(`${SB_HOST}/auth/v1/user?*`, (route) =>
+    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error_code: "validation_failed" }) }),
+  );
+  await page.goto("/?#me");
+  await page.locator("button", { hasText: "로그인과 기록 보관" }).click();
+  await page.locator("button", { hasText: "메일 연결하기" }).click();
+  await page.fill("#aEmail", "bad@address");
+  await page.locator("button[type=submit]").click();
+  await expect(page.locator(".err")).toContainText("메일 주소를 확인해 주세요");
+  await expect(page.locator(".confirm")).toHaveCount(0); // "이미 쓰는 메일" 확인 창이 뜨면 안 됨
+});
+
+test("4) 크루 조회가 실패/대기 중이면 확인 없이 바로 보내지 않고, 확인 창을 띄움", async ({ page }) => {
+  await installGuard(page);
+  await seed(page, { token: fakeJwt({ sub: "anon-4", is_anonymous: true }), refresh: "r-anon-4", exp: farExp(), uid: "anon-4" });
+  // crew_get이 500 — "크루 없음"이 아니라 "모름"입니다.
+  await page.route(`${SB_HOST}/rest/v1/rpc/crew_get`, (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "boom" }) }),
+  );
+  await page.route(`${SB_HOST}/auth/v1/user?*`, (route) =>
+    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error_code: "email_exists" }) }),
+  );
+  await mockOtpOk(page);
+  await page.goto("/?#me");
+  await page.locator("button", { hasText: "로그인과 기록 보관" }).click();
+  await page.locator("button", { hasText: "메일 연결하기" }).click();
+  await page.fill("#aEmail", "taken@example.com");
+  await page.locator("button[type=submit]").click();
+  // 크루를 몰라도(불러오는 중/오류) 확인 창이 떠야 합니다.
+  await expect(page.locator(".confirm h3", { hasText: "이 메일로 로그인할까요?" })).toBeVisible();
+});
+
+test("5) 옛 크루 나가기 — 보낸 뒤 로그인 전에 세션이 갱신돼도, 세션이 바뀌는 순간의 신선한 세션으로 나감", async ({ page }) => {
+  await installGuard(page);
+  const oldUid = "anon-5";
+  await seed(page, { token: fakeJwt({ sub: oldUid, is_anonymous: true }), refresh: "r-anon-5-v1", exp: farExp(), uid: oldUid });
+  const crewId = "crew-5";
+  await mockCrewGetCrew(page, crewId, [{ id: "m1", nickname: "나", tier_name: null, resting: false, promoted_from: null, is_me: true, is_leader: true }]);
+  await page.route(`${SB_HOST}/auth/v1/user?*`, (route) =>
+    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error_code: "email_exists" }) }),
+  );
+  await mockOtpOk(page);
+  await page.goto("/?#me");
+  await page.locator("button", { hasText: "로그인과 기록 보관" }).click();
+  await page.locator("button", { hasText: "메일 연결하기" }).click();
+  await page.fill("#aEmail", "taken@example.com");
+  await page.locator("button[type=submit]").click();
+  await expect(page.locator(".confirm h3", { hasText: "이 메일로 로그인할까요?" })).toBeVisible();
+  await page.locator(".confirm button", { hasText: "로그인" }).click();
+  await expect(page.locator(".toast")).toContainText("메일을 보냈어요");
+  const relogin = JSON.parse((await page.evaluate(() => localStorage.getItem("track_pending_relogin_v1"))) || "null");
+  expect(relogin?.oldUid).toBe(oldUid);
+
+  // 보낸 뒤(로그인 전) 평소 사용으로 익명 세션이(토큰까지) 갱신됐다고 침 — 메일을 보낸 그
+  // 순간에(CrewConfirmSheet) 캡처한 옛 값이 아니라, 세션이 바뀌기 "직전"(consumeHash) 값
+  // 으로 나가야 합니다(재검수 5번). 토큰에 v:2를 넣어 "메일을 보낼 때의 토큰"과 구분합니다.
+  const rotatedToken = fakeJwt({ sub: oldUid, is_anonymous: true, v: 2 });
+  // page.evaluate로 바로 쓰면, 다음 줄의 goto가 새 문서를 열면서 seed()가 addInitScript로
+  // 심어 둔 "옛(로테이션 전) 세션" 스크립트가 다시 돌아 덮어써 버립니다 — addInitScript를
+  // 하나 더 등록해(실행 순서상 나중에 돈) 다음 이동부터는 이 값이 이기게 합니다.
+  await page.addInitScript(
+    (args) => {
+      localStorage.setItem("track_auth_v1", JSON.stringify({ token: args.token, refresh: args.refresh, exp: Date.now() + 999999000, uid: args.uid }));
+    },
+    { token: rotatedToken, refresh: "r-anon-5-ROTATED", uid: oldUid },
+  );
+
+  let leaveAuthHeader: string | null = null;
+  await page.route(`${SB_HOST}/rest/v1/rpc/crew_leave`, async (route) => {
+    leaveAuthHeader = await route.request().headerValue("authorization");
+    return route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+  });
+
+  // 메일의 링크를 누름 — 새 계정(mail-9)의 세션으로 바뀌는 순간.
+  const mailToken = fakeJwt({ sub: "mail-9", is_anonymous: false });
+  await page.goto(`/#access_token=${mailToken}&refresh_token=mailref&expires_in=3600`);
+  await page.waitForSelector(".tabs");
+  await expect.poll(() => leaveAuthHeader).not.toBeNull();
+  expect(leaveAuthHeader).toBe("Bearer " + rotatedToken); // 메일을 보낼 때가 아니라 로테이션된(최신) 세션으로 나감
+
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem("track_pending_anon_leave_v1"))).toBeNull();
+});
+
+test("6) 자기 자신이 메일을 연결해 끝내면, 남아 있던 나가기 표시를 지우고 나가지 않음", async ({ page }) => {
+  await installGuard(page);
+  const uid = "anon-6";
+  await seed(page, { token: fakeJwt({ sub: uid, is_anonymous: true }), refresh: "r-anon-6", exp: farExp(), uid });
+  await page.addInitScript(
+    (args) => {
+      localStorage.setItem(
+        "track_pending_anon_leave_v1",
+        JSON.stringify({ oldUid: args.uid, oldToken: "stale.tok", oldRefresh: "stale-r", oldExp: Date.now() + 1000, crewId: "crew-6", firstAttemptAt: Date.now() }),
+      );
+      localStorage.setItem("track_email_link_sent_v1", JSON.stringify({ uid: args.uid, sentAt: Date.now() }));
+    },
+    { uid },
+  );
+  await mockCrewGetNone(page);
+  let leaveCalls = 0;
+  await page.route(`${SB_HOST}/rest/v1/rpc/crew_leave`, (route) => {
+    leaveCalls++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+  });
+  await page.route(`${SB_HOST}/auth/v1/user`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ is_anonymous: false }) }),
+  );
+  const confirmedToken = fakeJwt({ sub: uid, is_anonymous: false });
+  await page.route(`${SB_HOST}/auth/v1/token*`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ access_token: confirmedToken, refresh_token: "r-anon-6-new", expires_in: 3600 }),
+    }),
+  );
+  await page.goto("/?#best");
+  await page.waitForSelector(".tabs");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(async () => JSON.parse((await page.evaluate(() => localStorage.getItem("track_auth_v1"))) || "{}").uid).toBe(uid);
+  await page.waitForTimeout(300);
+  expect(leaveCalls).toBe(0); // 자기 자신이므로 나가면 안 됨
+  const pending = await page.evaluate(() => localStorage.getItem("track_pending_anon_leave_v1"));
+  expect(pending).toBeNull(); // 남아 있던 표시는 지워짐
+});

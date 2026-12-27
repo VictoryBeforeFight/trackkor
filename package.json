@@ -9,7 +9,10 @@
     "build": "npm run lint && tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:e2e-real": "vite build --mode e2e-real --outDir dist-e2e-real",
+    "preview:e2e-real": "vite preview --outDir dist-e2e-real",
+    "test:e2e-real": "playwright test --config=playwright.e2e-real.config.ts"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CREW_FEATURE_KEY,
   CREW_SERVER_READY,
+  checkEmailLinkConfirmed,
   clearTierReportState,
   codePointLength,
   crewCreate,
@@ -11,16 +12,20 @@ import {
   crewRename,
   decideTierReport,
   emailLinkBoxVisible,
+  emailLinkSentRecently,
   getCrewDemoFault,
   getCrewDemoNick,
   getCrewDemoScenario,
   isAnonymousSession,
   isCrewFeatureOn,
+  isPendingAnonLeaveExpired,
   isTierReportOn,
   linkEmailToAnonymous,
   loadTierReportState,
+  pendingAnonCleanupOutcome,
   saveTierReportState,
   shouldCleanupOldAnonCrew,
+  shouldClearSelfConfirmedPendingLeave,
   shouldReportTier,
   signInAnonymously,
   tierReportPayload,
@@ -431,29 +436,58 @@ describe("signInAnonymously", () => {
   });
 });
 
-describe("linkEmailToAnonymous(D3) — PUT /auth/v1/user", () => {
+describe("linkEmailToAnonymous(D3, 재검수) — PUT /auth/v1/user", () => {
   const A = { token: "tok", refresh: "r", exp: Date.now() + 999999, uid: "u1" };
-  afterEach(() => vi.unstubAllGlobals());
-  it("성공하면 ok(세션은 그대로 — 링크를 눌러야 바뀜)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 }));
+  const realLocation = (globalThis as any).location;
+  beforeEach(() => {
+    (globalThis as any).location = { origin: "https://trackkor.vercel.app", pathname: "/", search: "" };
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    (globalThis as any).location = realLocation;
+  });
+  function okRes() {
+    return { ok: true, status: 200, json: () => Promise.resolve({}) };
+  }
+  function errRes(status: number, body: any = {}) {
+    return { ok: false, status, json: () => Promise.resolve(body) };
+  }
+  it("성공하면 ok(세션은 그대로 — 링크를 눌러야 바뀜), redirect_to를 넣음", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(okRes()));
     const r = await linkEmailToAnonymous(A, "a@b.com");
     expect(r).toEqual({ ok: true, A });
     const [url, opts] = (fetch as any).mock.calls[0];
-    expect(url).toMatch(/\/auth\/v1\/user$/);
+    expect(url).toMatch(/\/auth\/v1\/user\?redirect_to=https%3A%2F%2Ftrackkor\.vercel\.app%2F$/);
     expect(opts.method).toBe("PUT");
     expect(opts.headers.Authorization).toBe("Bearer tok");
     expect(JSON.parse(opts.body)).toEqual({ email: "a@b.com" });
   });
-  it("422는 email_exists", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 422 }));
+  it("422 + error_code:email_exists는 email_exists", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(errRes(422, { error_code: "email_exists" })));
     expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "email_exists" });
   });
+  it("422 + code:email_exists(error_code 없음)도 email_exists", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(errRes(422, { code: "email_exists" })));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "email_exists" });
+  });
+  it("422 + validation_failed은 invalid_email(이미 쓰는 메일이 아님 — 재검수 3번)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(errRes(422, { error_code: "validation_failed" })));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "invalid_email" });
+  });
+  it("400 + email_address_invalid도 invalid_email", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(errRes(400, { error_code: "email_address_invalid" })));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "invalid_email" });
+  });
+  it("422인데 알 수 없는 코드면 server(이미 쓰는 메일로 섣불리 판단하지 않음)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(errRes(422, { error_code: "something_else" })));
+    expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "server" });
+  });
   it("429는 rate_limited", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429 }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(errRes(429)));
     expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "rate_limited" });
   });
   it("5xx는 server", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(errRes(503)));
     expect(await linkEmailToAnonymous(A, "a@b.com")).toEqual({ ok: false, reason: "server" });
   });
   it("네트워크 끊김은 offline", async () => {
@@ -464,6 +498,52 @@ describe("linkEmailToAnonymous(D3) — PUT /auth/v1/user", () => {
     vi.stubGlobal("fetch", vi.fn());
     expect(await linkEmailToAnonymous({}, "a@b.com")).toEqual({ ok: false, reason: "auth_required" });
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("emailLinkSentRecently(D3 재검수 2번)", () => {
+  it("보낸 적 없으면 false", () => {
+    expect(emailLinkSentRecently(null, "u1", Date.now())).toBe(false);
+  });
+  it("같은 uid, 24시간 안이면 true", () => {
+    const now = Date.now();
+    expect(emailLinkSentRecently({ uid: "u1", sentAt: now - 1000 }, "u1", now)).toBe(true);
+  });
+  it("24시간이 지나면 false", () => {
+    const now = Date.now();
+    expect(emailLinkSentRecently({ uid: "u1", sentAt: now - 24 * 3600 * 1000 - 1 }, "u1", now)).toBe(false);
+  });
+  it("다른 uid면 false", () => {
+    const now = Date.now();
+    expect(emailLinkSentRecently({ uid: "u2", sentAt: now }, "u1", now)).toBe(false);
+  });
+});
+
+describe("checkEmailLinkConfirmed(D3 재검수 2번) — GET으로 먼저 확인, 바뀌었을 때만 갱신", () => {
+  const A = { token: "tok", refresh: "r", exp: Date.now() + 999999, uid: "u1" };
+  afterEach(() => vi.unstubAllGlobals());
+  it("아직 익명이면 갱신 없이 confirmed:false", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ is_anonymous: true }) }));
+    const r = await checkEmailLinkConfirmed(A);
+    expect(r).toEqual({ ok: true, A, confirmed: false });
+    expect(fetch).toHaveBeenCalledTimes(1); // GET만 — 갱신(토큰 소모) 없음
+  });
+  it("is_anonymous가 false면 한 번 갱신해서 confirmed:true", async () => {
+    const newToken = fakeJwt({ sub: "u1", is_anonymous: false });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ is_anonymous: false }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ access_token: newToken, refresh_token: "r2", expires_in: 3600 }) }),
+    );
+    const r = await checkEmailLinkConfirmed(A);
+    expect(r.ok && r.confirmed).toBe(true);
+    if (r.ok) expect(r.A.token).toBe(newToken);
+    expect(fetch).toHaveBeenCalledTimes(2); // GET + 갱신 한 번
+  });
+  it("GET이 실패하면(오프라인 등) ok:false — 갱신 안 함", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    expect(await checkEmailLinkConfirmed(A)).toEqual({ ok: false });
   });
 });
 
@@ -482,6 +562,46 @@ describe("shouldCleanupOldAnonCrew(D3) — 재로그인 뒤 옛 익명 세션으
   });
   it("지금 세션 uid를 모르면(로그인 전) false", () => {
     expect(shouldCleanupOldAnonCrew("anon-1", undefined, false)).toBe(false);
+  });
+});
+
+describe("shouldClearSelfConfirmedPendingLeave(D3 재검수 6번) — 자기 자신이 메일을 연결해 끝낸 경우", () => {
+  it("쌓아 둔 옛 uid가 지금의(더는 익명이 아닌) uid와 같으면 true", () => {
+    expect(shouldClearSelfConfirmedPendingLeave("u1", "u1", false)).toBe(true);
+  });
+  it("아직 익명이면(자기 자신이라도 아직 확정 아님) false", () => {
+    expect(shouldClearSelfConfirmedPendingLeave("u1", "u1", true)).toBe(false);
+  });
+  it("uid가 다르면(진짜 재로그인) false — shouldCleanupOldAnonCrew가 맡음", () => {
+    expect(shouldClearSelfConfirmedPendingLeave("u1", "u2", false)).toBe(false);
+  });
+  it("쌓아 둔 게 없으면 false", () => {
+    expect(shouldClearSelfConfirmedPendingLeave(undefined, "u1", false)).toBe(false);
+  });
+});
+
+describe("pendingAnonCleanupOutcome(D3 재검수 5번) — 옛 크루 나가기 정리를 재시도할지 지울지", () => {
+  it("offline/rate_limited/server는 retry", () => {
+    expect(pendingAnonCleanupOutcome("offline")).toBe("retry");
+    expect(pendingAnonCleanupOutcome("rate_limited")).toBe("retry");
+    expect(pendingAnonCleanupOutcome("server")).toBe("retry");
+  });
+  it("success/not_a_member/crew_not_found/auth_required는 clear", () => {
+    expect(pendingAnonCleanupOutcome("success")).toBe("clear");
+    expect(pendingAnonCleanupOutcome("not_a_member")).toBe("clear");
+    expect(pendingAnonCleanupOutcome("crew_not_found")).toBe("clear");
+    expect(pendingAnonCleanupOutcome("auth_required")).toBe("clear");
+  });
+});
+
+describe("isPendingAnonLeaveExpired(D3 재검수 5번) — 7일 재시도 한도", () => {
+  it("7일 전이면 false", () => {
+    const now = Date.now();
+    expect(isPendingAnonLeaveExpired(now - 6 * 24 * 3600 * 1000, now)).toBe(false);
+  });
+  it("7일이 지나면 true", () => {
+    const now = Date.now();
+    expect(isPendingAnonLeaveExpired(now - 7 * 24 * 3600 * 1000 - 1, now)).toBe(true);
   });
 });
 

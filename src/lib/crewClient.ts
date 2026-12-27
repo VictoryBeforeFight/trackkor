@@ -11,6 +11,7 @@ import {
   CREW_FEATURE_KEY,
   CREW_SERVER_READY,
   CREW_TRANSPORT_CODES,
+  checkEmailLinkConfirmed as realCheckEmailLinkConfirmed,
   codePointLength,
   crewCreate as realCrewCreate,
   crewDelete as realCrewDelete,
@@ -28,19 +29,24 @@ import {
   clearTierReportState,
   decideTierReport,
   emailLinkBoxVisible,
+  emailLinkSentRecently,
   getCrewDemoFault,
   getCrewDemoNick,
   getCrewDemoScenario,
   isAnonymousSession,
   isCrewFeatureOn,
+  isPendingAnonLeaveExpired,
   isTierReportOn,
   linkEmailToAnonymous as realLinkEmailToAnonymous,
   loadTierReportState,
+  pendingAnonCleanupOutcome,
   saveTierReportState,
   shouldCleanupOldAnonCrew,
+  shouldClearSelfConfirmedPendingLeave,
   shouldReportTier,
   signInAnonymously as realSignInAnonymously,
   tierReportPayload,
+  type CheckEmailLinkResult,
   type CrewDemoFault,
   type CrewErrorCode,
   type CrewJoinResult,
@@ -58,6 +64,7 @@ import {
 } from "./crew";
 import {
   CREW_DEMO_SCENARIOS,
+  crewFakeCheckEmailLinkConfirmed,
   crewFakeCreate,
   crewFakeDelete,
   crewFakeForceRefresh,
@@ -192,6 +199,12 @@ export function linkEmailToAnonymous(A: AuthState, email: string): Promise<LinkE
 export function forceRefreshSession(A: AuthState): Promise<EnsureTokenResult> {
   return useReal() ? realForceRefreshToken(A) : crewFakeForceRefresh(A);
 }
+/** 앱으로 돌아왔을 때(visibilitychange) "메일의 링크를 눌렀는지" 확인 — real 모드는 GET으로
+ * 먼저 묻고 바뀌었을 때만 한 번 갱신하는 쪽(크루.checkEmailLinkConfirmed)을 씁니다(D3 재검수
+ * 2번. forceRefreshSession은 이제 이 용도로 직접 쓰지 않습니다 — 매번 갱신 토큰을 쓰므로). */
+export function checkEmailLinkConfirmed(A: AuthState): Promise<CheckEmailLinkResult> {
+  return useReal() ? realCheckEmailLinkConfirmed(A) : crewFakeCheckEmailLinkConfirmed(A);
+}
 /** "이미 쓰는 메일 → 로그인할까요?" 확인 뒤 기존 계정으로 보내는 로그인 메일 — real
  * sendMagicLink는 운영 Supabase를 그대로 쓰고(코스 랭킹 로그인과 같은 길), demo/off에서는
  * 가짜로 대신해 실제 메일 전송망을 타지 않습니다. */
@@ -221,17 +234,22 @@ export {
   crewNicknameError,
   decideTierReport,
   emailLinkBoxVisible,
+  emailLinkSentRecently,
   getCrewDemoFault,
   isAnonymousSession,
   isCrewFeatureOn,
+  isPendingAnonLeaveExpired,
   isTierReportOn,
   loadTierReportState,
+  pendingAnonCleanupOutcome,
   saveTierReportState,
   shouldCleanupOldAnonCrew,
+  shouldClearSelfConfirmedPendingLeave,
   shouldReportTier,
   tierReportPayload,
 };
 export type {
+  CheckEmailLinkResult,
   CrewDemoFault,
   CrewDemoScenario,
   CrewErrorCode,

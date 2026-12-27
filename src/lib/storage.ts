@@ -4,10 +4,22 @@ import type { Run } from "./tier";
 
 export const KEY = "track_mvp_v1";
 export const AKEY = "track_auth_v1";
-/** 익명 사용자가 "이미 쓰는 메일"로 로그인하기 전의 옛(익명) 세션 + 크루 id를 잠깐 담아 두는
- * 키(D3). 메일의 링크는 다른 탭/창에서 열릴 수 있어 메모리로는 못 들고 가고, 로그인 뒤 uid가
- * 바뀐 걸 보고 옛 세션으로 crew_leave를 한 번 부르기 위해 저장소를 거칩니다. */
+/** "이미 쓰는 메일로 로그인"을 누른 직후, 아직 메일의 링크는 안 눌렀을 때 옛(익명) uid만
+ * 잠깐 적어 두는 가벼운 표시(D3 재검수). 실제 세션 전환(consumeHash)이 다른 탭에서 일어날 수
+ * 있어, "이 전환이 그 재로그인 때문인지"를 그 탭이 판단하려면 이 표시가 필요합니다 — 옛
+ * 세션 전체는 여기 담지 않습니다(세션이 바뀌기 직전에 저장소에 있는 걸 그대로 쓰는 게 가장
+ * 신선하므로, 그 캡처는 PENDING_LEAVE_KEY 쪽에서 합니다). */
+export const PENDING_RELOGIN_KEY = "track_pending_relogin_v1";
+/** 익명 사용자가 "이미 쓰는 메일"로 로그인하기 전의 옛(익명) 세션 + (아직 모르면 나중에
+ * 채우는) 크루 id를 담아 두는 키(D3 재검수). 메일의 링크는 다른 탭/창에서 열릴 수 있어
+ * 메모리로는 못 들고 가고, 로그인 뒤 uid가 바뀐 걸 보고 옛 세션으로 crew_leave를 한 번
+ * 부르기 위해 저장소를 거칩니다. 인터넷 끊김/429/5xx로 실패하면 최대 7일(firstAttemptAt
+ * 기준) 동안 앱을 열 때마다 다시 시도합니다. */
 export const PENDING_LEAVE_KEY = "track_pending_anon_leave_v1";
+/** 익명 사용자가 메일 연결(연결하기, 재로그인 아님)을 보낸 시각 + uid(D3 재검수) — 앱으로
+ * 돌아올 때마다 서버에 확인하면 아무 메일도 안 보냈는데도 매번 갱신 토큰을 쓰게 되므로, 이
+ * 표시가 있고 24시간이 지나지 않았을 때만 확인합니다. */
+export const EMAIL_LINK_SENT_KEY = "track_email_link_sent_v1";
 
 export interface Race {
   id: string;
@@ -132,13 +144,53 @@ export function saveAuth(A: AuthState): void {
     /* ignore */
   }
 }
+/** saveAuth인데, 쓰기 직전에 저장소를 다시 읽어 그 사이(다른 탭의 로그인 등) refresh 토큰이
+ * 바뀌지 않았을 때만 씁니다(D3 재검수 1번) — 안 그러면 백그라운드 갱신(예: 메일 연결 확인차
+ * 강제로 다시 받은 세션)이, 그 사이 다른 탭에서 이미 끝낸 새 로그인을 덮어씁니다. 바뀌었으면
+ * 쓰지 않고 저장소의 지금 값을 그대로 돌려줘서, 부르는 쪽이 메모리를 그 값으로 맞추게 합니다. */
+export function saveAuthIfUnchanged(expectedRefresh: string | undefined, next: AuthState): AuthState {
+  const cur = loadAuth();
+  if (cur.refresh !== expectedRefresh) return cur;
+  saveAuth(next);
+  return next;
+}
+
+export interface PendingRelogin {
+  oldUid: string;
+}
+export function savePendingRelogin(p: PendingRelogin): void {
+  try {
+    localStorage.setItem(PENDING_RELOGIN_KEY, JSON.stringify(p));
+  } catch {
+    /* ignore */
+  }
+}
+export function loadPendingRelogin(): PendingRelogin | null {
+  try {
+    const raw = localStorage.getItem(PENDING_RELOGIN_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+export function clearPendingRelogin(): void {
+  try {
+    localStorage.removeItem(PENDING_RELOGIN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
 export interface PendingAnonLeave {
   oldUid: string;
   oldToken: string;
   oldRefresh: string;
   oldExp: number;
-  crewId: string;
+  /** 아직 모르면 비움 — 재시도 때 crew_get으로 한 번 채우고 다시 저장해 둡니다. */
+  crewId?: string;
+  /** 처음 이 값을 쌓은 시각(ms) — 여기서부터 7일이 지나면 더 재시도하지 않고 지웁니다. */
+  firstAttemptAt: number;
 }
 
 export function savePendingAnonLeave(p: PendingAnonLeave): void {
@@ -162,6 +214,34 @@ export function loadPendingAnonLeave(): PendingAnonLeave | null {
 export function clearPendingAnonLeave(): void {
   try {
     localStorage.removeItem(PENDING_LEAVE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface EmailLinkSent {
+  uid: string;
+  sentAt: number;
+}
+export function saveEmailLinkSent(uid: string): void {
+  try {
+    localStorage.setItem(EMAIL_LINK_SENT_KEY, JSON.stringify({ uid, sentAt: Date.now() }));
+  } catch {
+    /* ignore */
+  }
+}
+export function loadEmailLinkSent(): EmailLinkSent | null {
+  try {
+    const raw = localStorage.getItem(EMAIL_LINK_SENT_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+export function clearEmailLinkSent(): void {
+  try {
+    localStorage.removeItem(EMAIL_LINK_SENT_KEY);
   } catch {
     /* ignore */
   }

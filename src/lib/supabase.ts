@@ -72,6 +72,18 @@ export function jwtClaims(t: string): any | null {
 export function jwtSub(t: string): string | null {
   return jwtClaims(t)?.sub ?? null;
 }
+/** GET /auth/v1/user — 지금 쥔 access token을 소비하지 않고(= 갱신 없이) 서버가 보는 지금의
+ * is_anonymous를 그대로 받습니다(D3 재검수 2번). 로컬 JWT 클레임은 한 번 발급된 뒤로는
+ * 안 바뀌므로, "메일의 링크를 다른 탭/브라우저에서 눌렀는지"를 확인하려면 매번 갱신 토큰을
+ * 쓰는 대신 이 엔드포인트로 서버의 지금 상태를 물어야 합니다. 토큰이 만료돼 401이 와도
+ * 그냥 "모름"으로 보고 끝냅니다 — 여기서 로그아웃시키거나 갱신하지 않습니다. */
+export function getUserIsAnonymous(A: AuthState): Promise<{ ok: true; isAnonymous: boolean } | { ok: false }> {
+  if (!A.token) return Promise.resolve({ ok: false });
+  return fetch(sbUrl("/auth/v1/user"), { headers: sbHead(A, true) })
+    .then((res) => (res.ok ? res.json().catch(() => null) : null))
+    .then((j): { ok: true; isAnonymous: boolean } | { ok: false } => (j ? { ok: true, isAnonymous: !!j.is_anonymous } : { ok: false }))
+    .catch((): { ok: false } => ({ ok: false }));
+}
 export function setSession(A: AuthState, j: any): AuthState {
   const next: AuthState = { ...A };
   next.token = j.access_token;
