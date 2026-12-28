@@ -28,7 +28,7 @@ export default function ProfileSheet() {
   return (
     <Sheet>
       <h2>{A.nick}님</h2>
-      <p className="meta">코스 랭킹에 {A.nick}(으)로 참여 중이에요.</p>
+      <p className="meta">코스 랭킹에 {A.nick} 이름으로 참여 중이에요.</p>
       <button
         className="btn" type="button"
         onClick={() => { closeSheet(); location.hash = "#best"; }}

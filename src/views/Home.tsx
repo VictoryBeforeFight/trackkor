@@ -31,7 +31,7 @@ function TierHero() {
         <HeroHead color="var(--fg)" />
         <img className="hero-outline" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" />
         <p className="hero-note">나이와 성별을 넣으면 티어가 나와요</p>
-        {usable > 0 && <p className="hero-sub2">5km 기록 {usable}개가 있어요</p>}
+        {usable > 0 && <p className="hero-sub2">티어를 계산할 기록이 {usable}개 있어요</p>}
         <button className="btn" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>티어 정보 넣기</button>
       </div>
     );

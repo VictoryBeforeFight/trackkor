@@ -120,7 +120,7 @@ function CtaBlock() {
   }
   const canSubmit = online && !boardError;
   const n = eligibleRuns(S.runs, CO, courseSlug(), S.submitted).length;
-  const note = canSubmit ? (n ? `${A.nick}(으)로 참여 중 · 올릴 수 있는 기록 ${n}개` : `${A.nick}(으)로 참여 중`) : "연결되면 올릴 수 있어요";
+  const note = canSubmit ? (n ? `${A.nick} 이름으로 참여 중 · 올릴 수 있는 기록 ${n}개` : `${A.nick} 이름으로 참여 중`) : "연결되면 올릴 수 있어요";
   return <div className="cta"><button className="btn" type="button" disabled={!canSubmit} onClick={() => openSheet({ type: "picker" })}>내 기록 올리기</button><p className="note">{note}</p></div>;
 }
 

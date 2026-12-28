@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { parseD, todayISO, weeksSince } from "../lib/date";
 import { fmtPace, fmtTime } from "../lib/pace";
-import { computeTier, hasUsableRun, medalShelf, tierImg, tierStep, TIER_ART } from "../lib/tier";
+import { computeTier, eyo, hasUsableRun, medalShelf, tierImg, tierStep, TIER_ART } from "../lib/tier";
 import { currentSeasonView, pastSeasonsWithRuns, seasonDateRange, seasonDay, seasonIGa, seasonMonthRange, type Season } from "../lib/season";
 import { decideTierViewState } from "../lib/screenStates";
 import { trackTier } from "../lib/analytics";
@@ -21,7 +21,7 @@ function NoProfileScreen() {
         <HeroHead color="var(--fg)" />
         <img className="hero-outline" src={tierImg("브론즈", 1, "s")} alt="" loading="lazy" style={{ position: "static", width: 160, height: 160, margin: "0 auto" }} />
         <p className="hero-note" style={{ margin: "0 auto" }}>나이와 성별을 넣으면 티어가 나와요</p>
-        {usable > 0 && <p className="hero-sub2" style={{ margin: "4px auto 0" }}>5km 기록 {usable}개가 있어요</p>}
+        {usable > 0 && <p className="hero-sub2" style={{ margin: "4px auto 0" }}>티어를 계산할 기록이 {usable}개 있어요</p>}
       </div>
       <button className="btn cardbtn" type="button" onClick={() => { openSheet({ type: "tierStart" }); trackTier("start"); }}>티어 정보 넣기</button>
       <div style={{ height: 20 }} />
@@ -177,7 +177,7 @@ export default function Tier() {
     body = <p>마지막 기록이 {weeksSince(t.lastDate)}주 전이에요. 5km 한 번이면 티어가 돌아와요.</p>;
   } else if (t.grade.next) {
     const targetSec = Math.floor((1000 * t.baseline) / t.grade.next[0]);
-    body = <p>{t.evt}km를 {fmtTime(targetSec)}에 뛰면 {t.grade.next[1]}예요.<br /><span style={{ color: "var(--muted)" }}>1km당 {fmtPace(targetSec / t.evt)}</span></p>;
+    body = <p>{t.evt}km를 {fmtTime(targetSec)}에 뛰면 {t.grade.next[1]}{eyo(t.grade.next[1])}.<br /><span style={{ color: "var(--muted)" }}>1km당 {fmtPace(targetSec / t.evt)}</span></p>;
   } else {
     body = <p>가장 높은 티어예요.</p>;
   }

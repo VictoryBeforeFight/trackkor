@@ -1,7 +1,7 @@
 {
   "name": "TRACK",
   "short_name": "TRACK",
-  "description": "흩어진 러닝 기록을 한곳에 모으고, 국내 코스 랭킹과 대회 일정을 보여주는 러닝 기록 앱",
+  "description": "러닝 기록으로 내 티어를 확인하고, 국내 코스 랭킹과 대회 일정을 보는 앱",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
