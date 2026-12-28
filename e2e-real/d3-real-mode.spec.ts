@@ -67,7 +67,9 @@ function mockCrewGetCrew(page: Page, crewId: string, members: unknown[] = []) {
   );
 }
 function mockOtpOk(page: Page) {
-  return page.route(`${SB_HOST}/auth/v1/otp`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  // sendMagicLink가 redirect_to를 쿼리로 보내므로(1차 공개 재검수 — netlify로 돌아가던 문제),
+  // 쿼리 없는 경로만 잡던 패턴을 ?*로 넓힘.
+  return page.route(`${SB_HOST}/auth/v1/otp?*`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
 }
 async function openCrewTab(page: Page) {
   await page.locator(".crewtoggle button", { hasText: "크루" }).click();

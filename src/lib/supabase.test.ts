@@ -311,6 +311,16 @@ describe("sendMagicLink", () => {
     expect(await sendMagicLink("a@b.com")).toEqual({ ok: true });
   });
 
+  it("돌아갈 주소를 본문이 아니라 쿼리의 redirect_to로 보냄(GoTrue REST는 본문의 redirect_to를 안 읽음 — netlify로 돌아가던 문제)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", fetchMock);
+    await sendMagicLink("a@b.com");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain("/auth/v1/otp?redirect_to=" + encodeURIComponent("https://trackkor.vercel.app/"));
+    const body = JSON.parse(init.body);
+    expect(body).toEqual({ email: "a@b.com", create_user: true });
+  });
+
   it("error_code가 email_address_not_authorized면 not_authorized(custom SMTP 꺼짐)", async () => {
     vi.stubGlobal(
       "fetch",

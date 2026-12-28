@@ -308,17 +308,16 @@ export function sendMagicLinkErrMessage(reason: Exclude<SendMagicLinkResult, { o
   return "잠시 후 다시 시도해 주세요.";
 }
 
+/** 돌아갈 주소는 요청 본문이 아니라 쿼리의 redirect_to로 보내야 합니다 — GoTrue의 REST
+ * 주소(/auth/v1/otp)는 본문의 email_redirect_to/options.email_redirect_to를 읽지 않고
+ * 쿼리만 읽어서, 본문에만 넣으면 Supabase 프로젝트의 Site URL로 돌아갑니다(linkEmailToAnonymous와
+ * 같은 모양 — crew.ts). */
 export function sendMagicLink(email: string): Promise<SendMagicLinkResult> {
   const back = location.origin + location.pathname;
-  return fetch(sbUrl("/auth/v1/otp"), {
+  return fetch(sbUrl("/auth/v1/otp?redirect_to=" + encodeURIComponent(back)), {
     method: "POST",
     headers: { apikey: SB_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email,
-      create_user: true,
-      options: { email_redirect_to: back },
-      email_redirect_to: back,
-    }),
+    body: JSON.stringify({ email, create_user: true }),
   }).then(
     (res): Promise<SendMagicLinkResult> | SendMagicLinkResult => {
       if (res.ok) return { ok: true };
