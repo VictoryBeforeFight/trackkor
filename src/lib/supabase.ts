@@ -281,7 +281,34 @@ export function createProfile(A: AuthState, nick: string): Promise<{ A: AuthStat
       });
   });
 }
-export function sendMagicLink(email: string): Promise<any> {
+/** 로그인/연결 메일 보내기 결과 — 실패는 던지지 않고 사유로 돌려줍니다(sbErr은 서버의
+ * message를 그대로 보여줄 때가 있어 랭킹·닉네임과 달리 로그인 메일에는 못 씀 — 1차 공개
+ * 재검수: custom SMTP가 꺼져 있으면 운영자 팀 주소가 아닌 모든 메일이 영어 오류로 막힘). */
+export type SendMagicLinkResult =
+  | { ok: true }
+  | { ok: false; reason: "not_authorized" | "rate_limited" | "invalid_email" | "offline" | "other" };
+
+/** GoTrue의 error_code(없으면 code)와 HTTP 상태로 사유를 가립니다. 429는 코드가 없어도
+ * rate_limited로 봅니다. */
+function classifySendMagicLinkError(status: number, body: any): Exclude<SendMagicLinkResult, { ok: true }>["reason"] {
+  const code = (body && (body.error_code || body.code)) || "";
+  if (status === 429 || code === "over_email_send_rate_limit" || code === "over_request_rate_limit") return "rate_limited";
+  if (code === "email_address_not_authorized") return "not_authorized";
+  if (code === "email_address_invalid" || code === "validation_failed") return "invalid_email";
+  return "other";
+}
+
+/** sendMagicLink 실패 사유를 한국어로. other(알 수 없는 영어 오류 포함)는 서버 문구를
+ * 절대 그대로 보여주지 않고 뭉뚱그립니다. */
+export function sendMagicLinkErrMessage(reason: Exclude<SendMagicLinkResult, { ok: true }>["reason"]): string {
+  if (reason === "not_authorized") return "지금은 로그인 메일을 보낼 수 없어요. 티어와 기록은 로그인 없이 쓸 수 있어요.";
+  if (reason === "rate_limited") return "요청이 많아요. 잠시 후 다시 해 주세요.";
+  if (reason === "invalid_email") return "메일 주소를 확인해 주세요.";
+  if (reason === "offline") return "인터넷에 연결한 뒤 다시 해 주세요.";
+  return "잠시 후 다시 시도해 주세요.";
+}
+
+export function sendMagicLink(email: string): Promise<SendMagicLinkResult> {
   const back = location.origin + location.pathname;
   return fetch(sbUrl("/auth/v1/otp"), {
     method: "POST",
@@ -292,7 +319,16 @@ export function sendMagicLink(email: string): Promise<any> {
       options: { email_redirect_to: back },
       email_redirect_to: back,
     }),
-  }).then(sbJson);
+  }).then(
+    (res): Promise<SendMagicLinkResult> | SendMagicLinkResult => {
+      if (res.ok) return { ok: true };
+      return res
+        .json()
+        .catch(() => null)
+        .then((j) => ({ ok: false, reason: classifySendMagicLinkError(res.status, j) }));
+    },
+    (): SendMagicLinkResult => ({ ok: false, reason: "offline" }),
+  );
 }
 
 export interface SubmitPayload {

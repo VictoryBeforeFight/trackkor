@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createProfile, ensureToken, jwtClaims, jwtSub, registerAuthPersist, submitRecord } from "./supabase";
+import {
+  createProfile,
+  ensureToken,
+  jwtClaims,
+  jwtSub,
+  registerAuthPersist,
+  sendMagicLink,
+  sendMagicLinkErrMessage,
+  submitRecord,
+} from "./supabase";
 import type { AuthState } from "./storage";
 
 function fakeJwt(payload: object): string {
@@ -280,5 +289,75 @@ describe("메일 로그인 사용자 — 기존 동작이 ensureToken 변경으�
         distance_m: 8400, duration_s: 2000, ran_at: "2026-12-01", source: "manual",
       }),
     ).rejects.toThrow("세션이 만료됐어요. 다시 로그인해 주세요.");
+  });
+});
+
+// 1차 공개 재검수: custom SMTP가 꺼진 상태에서는 운영자 팀 메일이 아닌 모든 주소가
+// GoTrue의 영어 오류로 막히는데, AuthSheet가 그 x.message를 그대로 화면에 보여주고
+// 있었습니다. sendMagicLink가 던지지 않고 사유로 돌려주게 해, 영어 문구가 화면에
+// 그대로 나오지 않게 합니다.
+describe("sendMagicLink", () => {
+  const realLocation = (globalThis as any).location;
+  beforeEach(() => {
+    (globalThis as any).location = { origin: "https://trackkor.vercel.app", pathname: "/" };
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    (globalThis as any).location = realLocation;
+  });
+
+  it("성공하면 ok:true", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 }));
+    expect(await sendMagicLink("a@b.com")).toEqual({ ok: true });
+  });
+
+  it("error_code가 email_address_not_authorized면 not_authorized(custom SMTP 꺼짐)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 422, json: () => Promise.resolve({ error_code: "email_address_not_authorized", msg: "Email address is not authorized" }) }),
+    );
+    expect(await sendMagicLink("a@b.com")).toEqual({ ok: false, reason: "not_authorized" });
+  });
+
+  it("429면 error_code가 없어도 rate_limited", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429, json: () => Promise.resolve(null) }));
+    expect(await sendMagicLink("a@b.com")).toEqual({ ok: false, reason: "rate_limited" });
+  });
+
+  it("over_email_send_rate_limit / over_request_rate_limit도 rate_limited", async () => {
+    for (const code of ["over_email_send_rate_limit", "over_request_rate_limit"]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 400, json: () => Promise.resolve({ error_code: code }) }));
+      expect(await sendMagicLink("a@b.com")).toEqual({ ok: false, reason: "rate_limited" });
+    }
+  });
+
+  it("email_address_invalid / validation_failed은 invalid_email", async () => {
+    for (const code of ["email_address_invalid", "validation_failed"]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 400, json: () => Promise.resolve({ error_code: code }) }));
+      expect(await sendMagicLink("a@b.com")).toEqual({ ok: false, reason: "invalid_email" });
+    }
+  });
+
+  it("네트워크가 끊기면(fetch reject) offline", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    expect(await sendMagicLink("a@b.com")).toEqual({ ok: false, reason: "offline" });
+  });
+
+  it("알 수 없는 오류는 other로 뭉뚱그림(서버의 영어 문구를 그대로 안 보여줌)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({ msg: "Internal Server Error" }) }),
+    );
+    expect(await sendMagicLink("a@b.com")).toEqual({ ok: false, reason: "other" });
+  });
+});
+
+describe("sendMagicLinkErrMessage", () => {
+  it("사유마다 한국어 문구, 영어 원문은 하나도 섞이지 않음", () => {
+    expect(sendMagicLinkErrMessage("not_authorized")).toBe("지금은 로그인 메일을 보낼 수 없어요. 티어와 기록은 로그인 없이 쓸 수 있어요.");
+    expect(sendMagicLinkErrMessage("rate_limited")).toBe("요청이 많아요. 잠시 후 다시 해 주세요.");
+    expect(sendMagicLinkErrMessage("invalid_email")).toBe("메일 주소를 확인해 주세요.");
+    expect(sendMagicLinkErrMessage("offline")).toBe("인터넷에 연결한 뒤 다시 해 주세요.");
+    expect(sendMagicLinkErrMessage("other")).toBe("잠시 후 다시 시도해 주세요.");
   });
 });

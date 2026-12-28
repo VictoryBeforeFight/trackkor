@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { sendMagicLink } from "../lib/supabase";
+import { sendMagicLink, sendMagicLinkErrMessage } from "../lib/supabase";
 import { saveEmailLinkSent } from "../lib/storage";
 import { isAnonymousSession, linkEmailToAnonymous, sendLoginMail, type LinkEmailResult } from "../lib/crewClient";
 import Sheet from "../components/Sheet";
@@ -34,16 +34,16 @@ export default function AuthSheet() {
     const addr = email.current!.value.trim();
 
     if (!anon) {
-      sendMagicLink(addr)
-        .then(() => {
+      sendMagicLink(addr).then((r) => {
+        if (r.ok) {
           setOk("메일을 보냈어요. 링크를 누르면 여기로 돌아와요.");
           setBtnLabel("메일 확인해 주세요");
-        })
-        .catch((x: Error) => {
-          setErr(x.message);
-          setSending(false);
-          setBtnLabel("다시 보내기");
-        });
+          return;
+        }
+        setErr(sendMagicLinkErrMessage(r.reason));
+        setSending(false);
+        setBtnLabel("다시 보내기");
+      });
       return;
     }
 
@@ -72,8 +72,8 @@ export default function AuthSheet() {
             setOk("메일을 보냈어요. 메일의 링크를 누른 뒤 여기로 돌아와 주세요.");
             setBtnLabel("메일 확인해 주세요");
           },
-          () => {
-            setErr("잠시 후 다시 시도해 주세요.");
+          (x: Error) => {
+            setErr(x.message);
             setSending(false);
             setBtnLabel("다시 보내기");
           },

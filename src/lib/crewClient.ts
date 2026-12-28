@@ -5,7 +5,11 @@
  * (지금은 항상 false) 무조건 가짜 서버를 씁니다 — 실제 서버로는 어떤 경우에도 안 나갑니다. */
 import type { AuthState } from "./storage";
 import type { EnsureTokenResult } from "./supabase";
-import { forceRefreshToken as realForceRefreshToken, sendMagicLink as realSendMagicLink } from "./supabase";
+import {
+  forceRefreshToken as realForceRefreshToken,
+  sendMagicLink as realSendMagicLink,
+  sendMagicLinkErrMessage,
+} from "./supabase";
 import {
   CREW_ERROR_CODES,
   CREW_FEATURE_KEY,
@@ -209,7 +213,10 @@ export function checkEmailLinkConfirmed(A: AuthState): Promise<CheckEmailLinkRes
  * sendMagicLink는 운영 Supabase를 그대로 쓰고(코스 랭킹 로그인과 같은 길), demo/off에서는
  * 가짜로 대신해 실제 메일 전송망을 타지 않습니다. */
 export function sendLoginMail(email: string): Promise<void> {
-  return useReal() ? realSendMagicLink(email).then(() => undefined) : crewFakeSendMagicLink(email);
+  if (!useReal()) return crewFakeSendMagicLink(email);
+  return realSendMagicLink(email).then((r) => {
+    if (!r.ok) throw new Error(sendMagicLinkErrMessage(r.reason));
+  });
 }
 /** 크루를 만들거나 참여하려면 세션(토큰)이 있어야 합니다 — 이미 있으면(메일이든 익명이든)
  * 그대로 쓰고, 아예 없을 때만 새로 익명 로그인합니다. 호출부가 성공 시 그 A를 mutateA로
