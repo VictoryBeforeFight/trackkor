@@ -207,6 +207,10 @@ export function downloadBlob(blob: Blob, filename = "track-tier.png") {
   }, 1200);
 }
 
+// location.origin을 쓰면 미리보기 배포에서 공유할 때 Vercel 로그인이 필요한 주소가
+// 나가므로 고정 주소를 씁니다(1차 공개 재검수 — 카톡 공유에 앱 링크 같이 보내기).
+const SHARE_APP_URL = "https://trackkor.vercel.app/#tier";
+
 export function shareOrSaveBlob(
   cv: HTMLCanvasElement, preferShare: boolean,
   filename = "track-tier.png", title = "TRACK 티어", text = "많이 뛴 거 말고, 진짜 실력은 몇 티어?"
@@ -225,8 +229,10 @@ export function shareOrSaveBlob(
       })();
     if (canShareFile) {
       const file = new File([blob], filename, { type: "image/png" });
+      // url 항목은 안 씁니다 — 파일과 같이 넘기면 앱에 따라 하나만 받거나 공유 목록에서
+      // 빠질 수 있어서, text 끝에 링크를 붙이는 쪽으로 보냅니다.
       (navigator as any)
-        .share({ files: [file], title, text })
+        .share({ files: [file], title, text: `${text}\n내 티어 보기 ${SHARE_APP_URL}` })
         .catch((err: any) => {
           // 공유 시트를 취소하면 AbortError가 와요 — 이때는 저장하지 않고 그냥 둡니다
           if (err && err.name !== "AbortError") downloadBlob(blob, filename);
